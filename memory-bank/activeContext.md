@@ -34,7 +34,8 @@
    (цель `infrastructure`, линкуется с `domain`).
 2. `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0 через FetchContent с пином на тег, атомарная запись).
 3. `src/application/`: цикл мониторинга, агрегация статистики, разбор команд; тесты с моками.
-4. Telegram-бот (tgbot-cpp v1.14, пин на тег), reports.
+4. Telegram-бот (tgbot-cpp v1.14, пин на тег; требует системных Boost/libcurl/OpenSSL —
+   см. `techContext.md`, не чистый FetchContent), reports.
 5. Composition root в `src/main.cpp` и реальный фоновый цикл.
 
 ## Активные решения / ограничения

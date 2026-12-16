@@ -6,7 +6,9 @@
 - Платформа: Windows только, x64 (WinAPI).
 - Персистентность: JSONL-файлы (JSON Lines), библиотека `nlohmann/json` v3.12.0
   (header-only, через CMake FetchContent с пином на тег).
-- Telegram-бот: tgbot-cpp v1.14 (обуславливает требование C++20).
+- Telegram-бот: tgbot-cpp v1.14 (обуславливает требование C++20); требует системных
+  Boost (headers), libcurl и TLS-бэкенда (OpenSSL/Schannel) — см. «Системные зависимости
+  tgbot-cpp» ниже, чистым FetchContent не собирается.
 - IDE: VS Code (в `.gitignore` также шаблоны CLion/JetBrains).
 
 ## Ограничения
@@ -27,6 +29,34 @@
 - Правило: в `CMakeLists.txt` для `FetchContent_Declare` всегда указывается `GIT_TAG <тег>`
   (никаких плавающих ссылок); при обновлении версии тег меняется синхронно в `CMakeLists.txt`
   и в этом файле.
+
+## Системные зависимости tgbot-cpp (этап 5)
+- `tgbot-cpp` **нельзя собрать «чистым» FetchContent**: его `CMakeLists.txt` делает
+  `find_package(Boost 1.65.1 REQUIRED)`, `find_package(CURL 7.58.0 REQUIRED)`,
+  `find_package(nlohmann_json 3.7.3 REQUIRED)`, `find_package(Threads REQUIRED)`
+  и линкуется с `Boost::headers`, `CURL::libcurl`, `nlohmann_json::nlohmann_json`,
+  `Threads::Threads` (+ `Ws2_32` на Windows). Значит, нужны предустановленные системные
+  библиотеки, а не только исходники tgbot-cpp.
+- Проверено по `CMakeLists.txt` и `conanfile.py` тега **v1.14**:
+  - **Boost** — header-only (`Boost::headers`; заголовки Asio и др.), по conan
+    `boost/[>=1.83.0 <1.90.0]`;
+  - **libcurl** — обязателен (`CURL::libcurl`, по conan `libcurl/[>=7.78 <9]`);
+  - **nlohmann/json** — обязателен (в v1.14 закреплён 3.12.0, совпадает с нашим пином;
+    цель `nlohmann_json::nlohmann_json` можно взять из нашего FetchContent);
+  - **Threads**; на Windows дополнительно `Ws2_32`;
+  - **OpenSSL**: отдельным `find_package(OpenSSL)` в v1.14 уже не запрашивается, но HTTPS
+    к Telegram API идёт через libcurl, которому нужен TLS-бэкенд (OpenSSL или Schannel), —
+    то есть OpenSSL остаётся транзитивной системной зависимостью (в более старых версиях
+    tgbot-cpp подключался напрямую).
+  - Для сборки штатно требуется **Conan 2** (см. README: `conan install` +
+    CMakeToolchain/CMakeDeps) и Make/Git Bash на Windows.
+- Способ подключения на этапе 5 (выбрать один, не FetchContent-в-одиночку):
+  1. Conan 2 (штатный путь tgbot-cpp: Boost, libcurl, nlohmann_json ставятся Conan'ом);
+  2. предустановленные Boost (headers), libcurl, OpenSSL (например, через vcpkg или
+     вручную) + `find_package(TgBot CONFIG REQUIRED)` по установленному tgbot-cpp
+     либо `add_subdirectory` по закреплённому тегу v1.14.
+- Вывод: на этапе бота сначала ставятся/подключаются системные Boost, libcurl и TLS-бэкенд
+  (OpenSSL), и только потом собирается/линкуется tgbot-cpp.
 - `.gitignore` настроен под артефакты CMake (`CMakeCache.txt`, `CMakeFiles`,
   `_deps`, `compile_commands.json`, `build/` и т.д.).
 

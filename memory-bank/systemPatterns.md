@@ -41,6 +41,9 @@
 - Доставка отчётов — Telegram-бот на tgbot-cpp в слое infrastructure.
 - Зависимости через CMake FetchContent пиннятся на теги релизов (не на ветки): `nlohmann/json`
   — `v3.12.0`, `tgbot-cpp` — `v1.14` (актуальные пины — в `memory-bank/techContext.md` и `CMakeLists.txt`).
+- `tgbot-cpp` дополнительно требует системных библиотек (Boost headers, libcurl, TLS-бэкенд
+  OpenSSL/Schannel) и штатно собирается через Conan 2; через один FetchContent не собирается
+  (детали и варианты — в `memory-bank/techContext.md`).
 - Мониторинг ввода — WinAPI `GetLastInputInfo` в инфраструктурном адаптере.
 - Режим работы: Release — фоновый процесс без окна (без консоли и UI); Debug/разработка —
   консольная подсистема с отладочным выводом в консоль.
