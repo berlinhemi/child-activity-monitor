@@ -3,10 +3,10 @@
 ## Что работает
 - Этап 1 (каркас + домен):
   - `CMakeLists.txt`: C++20, x64, Windows-only, цель `child-activity-monitor`, INTERFACE-цель `domain`;
-  - структуры `domain/ProcessInfo.h`, `domain/ActivityInterval.h`, `domain/Session.h`;
-  - интерфейсы `domain/IProcessMonitor.h`, `domain/IInputMonitor.h`,
-    `domain/ISessionProvider.h`, `domain/IStorage.h`;
-  - `main.cpp` (заглушка): в Debug печатает строку в консоль, в Release ничего не делает;
+  - исходники: `src/main.cpp` и `src/domain/*` (структуры `ProcessInfo.h`,
+    `ActivityInterval.h`, `Session.h`; интерфейсы `IProcessMonitor.h`, `IInputMonitor.h`,
+    `ISessionProvider.h`, `IStorage.h`); `src/application/` и `src/infrastructure/` пока с `.gitkeep`;
+  - `src/main.cpp` (заглушка): в Debug печатает строку в консоль, в Release ничего не делает;
   - подсистема: Debug — CONSOLE, Release — WINDOWS (без окна); проверено чтением PE-заголовка;
   - сборка Debug и Release проходит без ошибок.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
@@ -15,7 +15,7 @@
 
 ## Что осталось
 - [x] `CMakeLists.txt` (CMake >= 3.16, C++20, x64, Windows).
-- [x] Структура каталогов: `domain/`, `application/`, `infrastructure/` (последние два пока с `.gitkeep`).
+- [x] Структура каталогов: `src/domain/`, `src/application/`, `src/infrastructure/` (последние два пока с `.gitkeep`).
 - [x] Доменные типы `ProcessInfo`, `ActivityInterval`, `Session`.
 - [x] Интерфейсы `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
 - [x] Подсистема: Release — без окна (Windows subsystem), Debug — консоль с выводом отладки.

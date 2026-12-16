@@ -37,6 +37,6 @@
   - `cmake --build build --config Release` → `build\Release\child-activity-monitor.exe` (без окна)
 
 ## Текущее состояние репозитория
-- Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `main.cpp`, `.clinerules/*`,
-  `memory-bank/*`, `domain/*` (3 структуры + 4 интерфейса), `application/.gitkeep`,
-  `infrastructure/.gitkeep`.
+- Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `src/main.cpp`, `.clinerules/*`,
+  `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса), `src/application/.gitkeep`,
+  `src/infrastructure/.gitkeep`. Весь исходный код — под `src/`.

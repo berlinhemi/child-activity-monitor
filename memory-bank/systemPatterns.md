@@ -1,12 +1,14 @@
 # System Patterns
 
 ## Архитектура (слои)
-- `domain/` — чистые данные и интерфейсы: структуры `ProcessInfo`, `ActivityInterval`,
+- `src/domain/` — чистые данные и интерфейсы: структуры `ProcessInfo`, `ActivityInterval`,
   `Session` и 4–5 интерфейсов. Запрещены WinAPI и Telegram.
-- `application/` — ядро: вся логика — цикл мониторинга, агрегация статистики, разбор команд;
+- `src/application/` — ядро: вся логика — цикл мониторинга, агрегация статистики, разбор команд;
   зависит только от интерфейсов domain.
-- `infrastructure/` — WinAPI, JSONL-хранилище, Telegram-бот; реализуют интерфейсы domain,
+- `src/infrastructure/` — WinAPI, JSONL-хранилище, Telegram-бот; реализуют интерфейсы domain,
   изолированы, чтобы при отладке подменяться на моки.
+
+Весь исходный код (включая `main.cpp`) — под `src/`.
 
 Направление зависимостей: `application -> domain`, `infrastructure -> domain`;
 связывание реализаций с интерфейсами происходит в `main()` (composition root).

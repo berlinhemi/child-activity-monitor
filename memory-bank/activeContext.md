@@ -7,8 +7,8 @@
 ## Недавние изменения
 - Создан `CMakeLists.txt` (C++20, x64, `domain` INTERFACE-цель, sub-system Release=WINDOWS/Debug=CONSOLE,
   `/ENTRY:mainCRTStartup` для Release).
-- Добавлены `domain/ProcessInfo.h`, `ActivityInterval.h`, `Session.h`, `IProcessMonitor.h`,
-  `IInputMonitor.h`, `ISessionProvider.h`, `IStorage.h` и заглушка `main.cpp`.
+- Добавлены `src/domain/ProcessInfo.h`, `ActivityInterval.h`, `Session.h`, `IProcessMonitor.h`,
+  `IInputMonitor.h`, `ISessionProvider.h`, `IStorage.h` и заглушка `src/main.cpp`.
 - Проверена сборка: `cmake -S . -B build -A x64`, Debug и Release собираются;
   Debug — CONSOLE с выводом в консоль, Release — WINDOWS (без окна).
 - В документации закреплено обоснование слоёв: `domain/` — контракт (иначе application
@@ -30,12 +30,12 @@
   `docs: add empty TODO list`, `Initial commit`.
 
 ## Следующие шаги
-1. `infrastructure/`: WinAPI-адаптеры `WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`
+1. `src/infrastructure/`: WinAPI-адаптеры `WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`
    (цель `infrastructure`, линкуется с `domain`).
 2. `JsonlStorage : IStorage` (`nlohmann/json` через FetchContent, атомарная запись).
-3. `application/`: цикл мониторинга, агрегация статистики, разбор команд; тесты с моками.
+3. `src/application/`: цикл мониторинга, агрегация статистики, разбор команд; тесты с моками.
 4. Telegram-бот (tgbot-cpp), reports.
-5. Composition root в `main()` и реальный фоновый цикл.
+5. Composition root в `src/main.cpp` и реальный фоновый цикл.
 
 ## Активные решения / ограничения
 - Строго следовать `.clinerules/architecture.md`: `domain/` не зависит от
@@ -46,4 +46,4 @@
 ## Заметки
 - Текущее окружение — Windows (x64). VS 18 Insiders (MSVC 19.52), CMake 4.3.1 встроен в VS
   (в PATH отсутствует), генератор `Visual Studio 18 2026`, `-A x64`.
-- Каталоги исходников — в корне репозитория: `domain/`, `application/`, `infrastructure/`.
+- Каталоги исходников — в `src/`: `src/domain/`, `src/application/`, `src/infrastructure/`, `src/main.cpp`.

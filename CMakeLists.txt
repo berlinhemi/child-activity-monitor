@@ -9,9 +9,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
 # --- domain: pure data structures and interfaces (no WinAPI, no Telegram) ---
 add_library(domain INTERFACE)
-target_include_directories(domain INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/domain")
+target_include_directories(domain INTERFACE "${SRC_DIR}/domain")
 target_compile_features(domain INTERFACE cxx_std_20)
 
 # --- application: all business logic; depends on domain interfaces only ---
@@ -21,7 +23,7 @@ target_compile_features(domain INTERFACE cxx_std_20)
 # (target is added when the first infrastructure sources appear)
 
 # --- executable: composition root ---
-add_executable(child-activity-monitor main.cpp)
+add_executable(child-activity-monitor "${SRC_DIR}/main.cpp")
 target_link_libraries(child-activity-monitor PRIVATE domain)
 
 if(MSVC)

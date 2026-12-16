@@ -1,14 +1,15 @@
 # Architecture Rules
 
 ## Layering
-- domain/ : pure data structures (ProcessInfo, ActivityInterval, Session) and 4-5 interfaces. NO WinAPI, NO Telegram
+- src/domain/ : pure data structures (ProcessInfo, ActivityInterval, Session) and 4-5 interfaces. NO WinAPI, NO Telegram
   Domain is not a layer for its own sake: it is the contract between application and infrastructure.
   Without it application and infrastructure would couple directly and application logic could not be tested without real WinAPI/Telegram.
-- application/ : the core. ALL business logic lives here: monitoring loop, statistics aggregation, command parsing.
+- src/application/ : the core. ALL business logic lives here: monitoring loop, statistics aggregation, command parsing.
   Depends only on domain interfaces. Logic must not be spread across infrastructure.
-- infrastructure/ : WinAPI wrappers, JSONL storage, Telegram bot; implements domain interfaces.
+- src/infrastructure/ : WinAPI wrappers, JSONL storage, Telegram bot; implements domain interfaces.
   Isolated so every dependency can be swapped for a mock during debugging.
 - No separate providers/ layer: implementations are wired into application in main() (composition root)
+- All source code (main.cpp and the three layers) lives under src/.
 
 ## Persistence
 - No database. Persistence is via JSONL files (JSON Lines: one JSON object per line) behind IStorage (e.g. JsonlStorage : IStorage).

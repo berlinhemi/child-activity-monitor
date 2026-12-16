@@ -50,12 +50,13 @@ cmake --build build --config Release
 - Хранение — JSONL-файлы (`nlohmann/json` через CMake FetchContent)
 - Telegram-бот — tgbot-cpp
 
-## Планируемая структура
+## Структура
 
-- `domain/` — структуры (`ProcessInfo`, `ActivityInterval`, `Session`) и интерфейсы
+- `src/main.cpp` — точка входа (composition root)
+- `src/domain/` — структуры (`ProcessInfo`, `ActivityInterval`, `Session`) и интерфейсы
   (`IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`)
-- `application/` — вся логика: цикл мониторинга, агрегация статистики, разбор команд
-- `infrastructure/` — WinAPI-адаптеры, JSONL-хранилище, Telegram-бот; изолированы,
+- `src/application/` — вся логика: цикл мониторинга, агрегация статистики, разбор команд
+- `src/infrastructure/` — WinAPI-адаптеры, JSONL-хранилище, Telegram-бот; изолированы,
   чтобы при отладке подменяться на моки
 
 Логика (цикл мониторинга, агрегация, разбор команд) живёт только в `application/`;
