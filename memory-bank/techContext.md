@@ -4,7 +4,7 @@
 - Язык: C++20.
 - Система сборки: CMake >= 3.16.
 - Платформа: Windows только, x64 (WinAPI).
-- Персистентность: SQLite.
+- Персистентность: JSON-файлы, библиотека `nlohmann/json` (header-only, через CMake FetchContent).
 - Telegram-бот: tgbot-cpp (обуславливает требование C++20).
 - IDE: VS Code (в `.gitignore` также шаблоны CLion/JetBrains).
 
@@ -17,6 +17,7 @@
 ## Зависимости
 - Управляются через CMake; файл `CMakeLists.txt` на момент инициализации
   memory bank ещё не создан.
+- Планируемые зависимости: `nlohmann/json` (FetchContent), `tgbot-cpp` (FetchContent).
 - `.gitignore` настроен под артефакты CMake (`CMakeCache.txt`, `CMakeFiles`,
   `_deps`, `compile_commands.json` и т.д.).
 
@@ -27,6 +28,6 @@
   - `cmake --build build --config Release`
 
 ## Текущее состояние репозитория
-- Файлы: `README.md` (`#TODO`), `.gitignore`, `.clinerules/architecture.md`,
+- Файлы: `README.md`, `.gitignore`, `.clinerules/architecture.md`,
   `.clinerules/memory-bank.md`, `memory-bank/*`.
 - Исходный код отсутствует.

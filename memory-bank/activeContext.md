@@ -1,13 +1,16 @@
 # Active Context
 
 ## Текущий фокус
-- Инициализация memory bank для пустого репозитория (код ещё отсутствует).
+- Актуализация документации под отказ от БД в пользу JSON-хранилища; наполнение README.
 
 ## Недавние изменения
+- Решение: БД (SQLite) не используется — данные хранятся в JSON-файлах
+  (`nlohmann/json`, `JsonStorage : IStorage`). Обновлены `.clinerules/architecture.md`
+  и файлы memory bank.
+- `README.md` наполнен: цель, возможности, стек, структура, открытые вопросы.
 - Создан каталог `memory-bank/` с 6 базовыми файлами.
-- В репозитории на момент инициализации: `README.md` (`#TODO`), `.gitignore`,
-  `.clinerules/architecture.md`, `.clinerules/memory-bank.md`.
-- Последние коммиты: `docs: add empty TODO list`, `Initial commit`.
+- Последние коммиты: `docs: initialize memory bank and add clinerules`,
+  `docs: add empty TODO list`, `Initial commit`.
 
 ## Следующие шаги
 1. Спроектировать структуру каталогов (`src/domain`, `src/application`,
@@ -15,7 +18,7 @@
 2. Определить доменные типы `ProcessInfo`, `Session` и интерфейсы
    `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
 3. Реализовать инфраструктурные адаптеры: WinAPI (`GetLastInputInfo`, активное
-   окно/процесс), SQLite-хранилище, Telegram-бот (tgbot-cpp).
+   окно/процесс), JSON-хранилище (`JsonStorage`, `nlohmann/json`), Telegram-бот (tgbot-cpp).
 4. Настроить сборку под Windows x64 и базовые тесты.
 
 ## Активные решения / ограничения
@@ -24,4 +27,4 @@
 - Целевая платформа — только Windows x64.
 
 ## Заметки
-- Сборка и запуск в текущем окружении (Linux) невозможны — проект Windows-only.
+- Текущее окружение — Windows (x64), сборка возможна после создания `CMakeLists.txt`.
