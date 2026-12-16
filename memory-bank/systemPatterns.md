@@ -37,8 +37,10 @@
 ## Технические решения
 - C++20 (требуется tgbot-cpp), CMake >= 3.16, Windows x64 (WinAPI).
 - Персистентность — JSONL-файлы через `IStorage` (`JsonlStorage` в infrastructure),
-  библиотека `nlohmann/json` (header-only, подключается через CMake FetchContent).
+  библиотека `nlohmann/json` v3.12.0 (header-only, подключается через CMake FetchContent с пином на тег).
 - Доставка отчётов — Telegram-бот на tgbot-cpp в слое infrastructure.
+- Зависимости через CMake FetchContent пиннятся на теги релизов (не на ветки): `nlohmann/json`
+  — `v3.12.0`, `tgbot-cpp` — `v1.14` (актуальные пины — в `memory-bank/techContext.md` и `CMakeLists.txt`).
 - Мониторинг ввода — WinAPI `GetLastInputInfo` в инфраструктурном адаптере.
 - Режим работы: Release — фоновый процесс без окна (без консоли и UI); Debug/разработка —
   консольная подсистема с отладочным выводом в консоль.

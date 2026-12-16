@@ -27,7 +27,7 @@ Windows-приложение (x64) для мониторинга активно�
   пространства имён `childmonitor::domain`, `childmonitor::application` и т.д.
 - Стек: C++20, CMake >= 3.16, только Windows (WinAPI), x64.
 - Персистентность: БД не используется — данные хранятся в JSONL-файлах (JSON Lines)
-  (`nlohmann/json` через CMake FetchContent), доступ через `IStorage`.
+  (`nlohmann/json` v3.12.0 через CMake FetchContent с пином на тег), доступ через `IStorage`.
 - Режим работы: в релизе — фоновый процесс без окна (без консоли и UI); в разработке —
   консольное приложение с выводом отладочной информации в консоль.
 

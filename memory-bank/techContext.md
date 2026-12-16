@@ -4,8 +4,9 @@
 - Язык: C++20.
 - Система сборки: CMake >= 3.16.
 - Платформа: Windows только, x64 (WinAPI).
-- Персистентность: JSONL-файлы (JSON Lines), библиотека `nlohmann/json` (header-only, через CMake FetchContent).
-- Telegram-бот: tgbot-cpp (обуславливает требование C++20).
+- Персистентность: JSONL-файлы (JSON Lines), библиотека `nlohmann/json` v3.12.0
+  (header-only, через CMake FetchContent с пином на тег).
+- Telegram-бот: tgbot-cpp v1.14 (обуславливает требование C++20).
 - IDE: VS Code (в `.gitignore` также шаблоны CLion/JetBrains).
 
 ## Ограничения
@@ -16,7 +17,16 @@
 
 ## Зависимости
 - Управляются через CMake; `CMakeLists.txt` создан (этап 1: только `domain` INTERFACE-цель).
-- Планируемые зависимости: `nlohmann/json` (FetchContent, этап 3), `tgbot-cpp` (FetchContent, этап 5).
+- Подключаются через `FetchContent` с жёстким пином на тег релиза (`GIT_TAG`), а не на
+  ветку `main`/`master`: без пина сборка может сломаться при обновлении зависимостей.
+- Запланированные зависимости (закреплённые версии):
+  - `nlohmann/json` — тег **`v3.12.0`**, репозиторий `https://github.com/nlohmann/json`
+    (header-only; этап 3, `JsonlStorage`). `GIT_TAG v3.12.0`.
+  - `tgbot-cpp` — тег **`v1.14`**, репозиторий `https://github.com/reo7sp/tgbot-cpp`
+    (этап 5, Telegram-бот). `GIT_TAG v1.14`.
+- Правило: в `CMakeLists.txt` для `FetchContent_Declare` всегда указывается `GIT_TAG <тег>`
+  (никаких плавающих ссылок); при обновлении версии тег меняется синхронно в `CMakeLists.txt`
+  и в этом файле.
 - `.gitignore` настроен под артефакты CMake (`CMakeCache.txt`, `CMakeFiles`,
   `_deps`, `compile_commands.json`, `build/` и т.д.).
 

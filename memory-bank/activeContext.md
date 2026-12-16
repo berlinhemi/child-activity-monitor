@@ -32,9 +32,9 @@
 ## Следующие шаги
 1. `src/infrastructure/`: WinAPI-адаптеры `WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`
    (цель `infrastructure`, линкуется с `domain`).
-2. `JsonlStorage : IStorage` (`nlohmann/json` через FetchContent, атомарная запись).
+2. `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0 через FetchContent с пином на тег, атомарная запись).
 3. `src/application/`: цикл мониторинга, агрегация статистики, разбор команд; тесты с моками.
-4. Telegram-бот (tgbot-cpp), reports.
+4. Telegram-бот (tgbot-cpp v1.14, пин на тег), reports.
 5. Composition root в `src/main.cpp` и реальный фоновый цикл.
 
 ## Активные решения / ограничения
@@ -42,6 +42,8 @@
   WinAPI и Telegram; сигнатуры ключевых интерфейсов не менять без согласования.
 - Целевая платформа — только Windows x64.
 - Режим работы: Release — без окна (фон); Debug/разработка — консоль с выводом отладки.
+- Зависимости через FetchContent пиннятся на теги релизов, не на `main`/`master`:
+  `nlohmann/json` v3.12.0, `tgbot-cpp` v1.14 (см. `memory-bank/techContext.md`).
 
 ## Заметки
 - Текущее окружение — Windows (x64). VS 18 Insiders (MSVC 19.52), CMake 4.3.1 встроен в VS

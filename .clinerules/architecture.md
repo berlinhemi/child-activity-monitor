@@ -13,7 +13,7 @@
 
 ## Persistence
 - No database. Persistence is via JSONL files (JSON Lines: one JSON object per line) behind IStorage (e.g. JsonlStorage : IStorage).
-- JSON library: nlohmann/json, header-only, pulled in via CMake FetchContent.
+- JSON library: nlohmann/json, header-only, pulled in via CMake FetchContent pinned to a release tag (v3.12.0, see memory-bank/techContext.md), never to main/master.
 - Atomic writes: write to a temp file, then replace the target with MoveFileEx(..., MOVEFILE_REPLACE_EXISTING).
 
 ## Key Interfaces (do not change signatures without asking)

@@ -47,8 +47,8 @@ cmake --build build --config Release
 
 - C++20, CMake >= 3.16
 - Windows x64 (WinAPI)
-- Хранение — JSONL-файлы (`nlohmann/json` через CMake FetchContent)
-- Telegram-бот — tgbot-cpp
+- Хранение — JSONL-файлы (`nlohmann/json` v3.12.0 через CMake FetchContent, пин на тег)
+- Telegram-бот — tgbot-cpp v1.14 (пин на тег)
 
 ## Структура
 
