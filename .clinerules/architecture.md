@@ -1,13 +1,13 @@
 # Architecture Rules
 
 ## Layering
-- domain/ : pure data structures & interfaces, NO WinAPI, NO Telegram
-- application/ : orchestration & business logic, depends on domain interfaces
-- infrastructure/ : WinAPI wrappers, JSON storage, Telegram bot, implements interfaces
-- providers/ : interface bridges between domain and infrastructure
+- domain/ : pure data structures (ProcessInfo, ActivityInterval, Session) and 4-5 interfaces. NO WinAPI, NO Telegram
+- application/ : all business logic: monitoring loop, statistics aggregation, command parsing. Depends only on domain interfaces
+- infrastructure/ : WinAPI wrappers, JSONL storage, Telegram bot; implements domain interfaces. Isolated so every dependency can be swapped for a mock during debugging
+- No separate providers/ layer: implementations are wired into application in main() (composition root)
 
 ## Persistence
-- No database. Persistence is via JSON files behind IStorage (e.g. JsonStorage : IStorage).
+- No database. Persistence is via JSONL files (JSON Lines: one JSON object per line) behind IStorage (e.g. JsonlStorage : IStorage).
 - JSON library: nlohmann/json, header-only, pulled in via CMake FetchContent.
 - Atomic writes: write to a temp file, then replace the target with MoveFileEx(..., MOVEFILE_REPLACE_EXISTING).
 

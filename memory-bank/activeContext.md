@@ -1,11 +1,14 @@
 # Active Context
 
 ## Текущий фокус
-- Актуализация документации под отказ от БД в пользу JSON-хранилища; наполнение README.
+- Актуализация документации: три слоя, JSONL-хранилище.
 
 ## Недавние изменения
-- Решение: БД (SQLite) не используется — данные хранятся в JSON-файлах
-  (`nlohmann/json`, `JsonStorage : IStorage`). Обновлены `.clinerules/architecture.md`
+- Архитектура из трёх слоёв: `domain` — структуры (`ProcessInfo`, `ActivityInterval`,
+  `Session`) и интерфейсы, `application` — вся логика (цикл мониторинга, агрегация,
+  разбор команд), `infrastructure` — WinAPI, JSONL, Telegram (подменяемо на моки).
+- Решение: БД (SQLite) не используется — данные хранятся в JSONL-файлах
+  (`nlohmann/json`, `JsonlStorage : IStorage`). Обновлены `.clinerules/architecture.md`
   и файлы memory bank.
 - `README.md` наполнен: цель, возможности, стек, структура, открытые вопросы.
 - Создан каталог `memory-bank/` с 6 базовыми файлами.
@@ -14,11 +17,11 @@
 
 ## Следующие шаги
 1. Спроектировать структуру каталогов (`src/domain`, `src/application`,
-   `src/infrastructure`, `src/providers`) и `CMakeLists.txt` (CMake >= 3.16, C++20).
-2. Определить доменные типы `ProcessInfo`, `Session` и интерфейсы
+   `src/infrastructure`) и `CMakeLists.txt` (CMake >= 3.16, C++20).
+2. Определить доменные типы `ProcessInfo`, `ActivityInterval`, `Session` и интерфейсы
    `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
 3. Реализовать инфраструктурные адаптеры: WinAPI (`GetLastInputInfo`, активное
-   окно/процесс), JSON-хранилище (`JsonStorage`, `nlohmann/json`), Telegram-бот (tgbot-cpp).
+   окно/процесс), JSONL-хранилище (`JsonlStorage`, `nlohmann/json`), Telegram-бот (tgbot-cpp).
 4. Настроить сборку под Windows x64 и базовые тесты.
 
 ## Активные решения / ограничения

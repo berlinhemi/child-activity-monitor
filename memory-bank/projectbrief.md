@@ -7,11 +7,13 @@ Windows-приложение (x64) для мониторинга активно�
 через Telegram-бота.
 
 ## Ключевые требования (из .clinerules/architecture.md)
-- Слоистая архитектура с чёткими границами:
-  - `domain/` — чистые структуры данных и интерфейсы, без WinAPI и Telegram;
-  - `application/` — оркестрация и бизнес-логика, зависит только от интерфейсов domain;
-  - `infrastructure/` — реализации: WinAPI-обёртки, JSON-хранилище, Telegram-бот;
-  - `providers/` — мосты между domain и infrastructure.
+- Слоистая архитектура с тремя слоями и чёткими границами:
+  - `domain/` — чистые структуры данных (`ProcessInfo`, `ActivityInterval`, `Session`)
+    и 4–5 интерфейсов, без WinAPI и Telegram;
+  - `application/` — вся логика: цикл мониторинга, агрегация статистики, разбор команд;
+    зависит только от интерфейсов domain;
+  - `infrastructure/` — WinAPI, JSONL-хранилище, Telegram-бот; изолировано, чтобы при
+    отладке подменяться на моки.
 - Ключевые интерфейсы (сигнатуры не менять без согласования):
   - `IProcessMonitor` — возвращает активный `ProcessInfo` (pid, exeName, windowTitle);
   - `IInputMonitor` — секунды с последнего ввода (`GetLastInputInfo`);
@@ -20,7 +22,7 @@ Windows-приложение (x64) для мониторинга активно�
 - Соглашения об именовании: файлы и классы PascalCase, интерфейсы с префиксом `I`,
   пространства имён `childmonitor::domain`, `childmonitor::application` и т.д.
 - Стек: C++20, CMake >= 3.16, только Windows (WinAPI), x64.
-- Персистентность: БД не используется — данные хранятся в JSON-файлах
+- Персистентность: БД не используется — данные хранятся в JSONL-файлах (JSON Lines)
   (`nlohmann/json` через CMake FetchContent), доступ через `IStorage`.
 
 ## Вне рамок (предположительно, уточнить)

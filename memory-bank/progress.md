@@ -8,11 +8,11 @@
 
 ## Что осталось
 - [ ] `CMakeLists.txt` (CMake >= 3.16, C++20, x64, Windows).
-- [ ] Структура каталогов: `domain/`, `application/`, `infrastructure/`, `providers/`.
-- [ ] Доменные типы `ProcessInfo`, `Session`.
+- [ ] Структура каталогов: `domain/`, `application/`, `infrastructure/`.
+- [ ] Доменные типы `ProcessInfo`, `ActivityInterval`, `Session`.
 - [ ] Интерфейсы `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
 - [ ] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
-- [ ] JSON-реализация `IStorage` (`JsonStorage`, `nlohmann/json`).
+- [ ] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
 - [ ] Telegram-бот (tgbot-cpp) для отчётов.
 - [ ] Оркестрация в `application/` (сбор, персистентность, отчётность).
 - [ ] Тесты.
@@ -20,7 +20,7 @@
 ## Известные проблемы / заметки
 - Windows-only проект: в Linux-окружении сборка и запуск невозможны.
 - Отсутствуют исходники и система сборки.
-- Решение: БД не используется, хранение — JSON-файлы (`JsonStorage`, `nlohmann/json`).
+- Решение: БД не используется, хранение — JSONL-файлы (`JsonlStorage`, `nlohmann/json`).
 
 ## Открытые вопросы
 - Формат и расписание отчётов Telegram.

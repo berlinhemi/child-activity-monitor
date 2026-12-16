@@ -4,7 +4,7 @@
 - Язык: C++20.
 - Система сборки: CMake >= 3.16.
 - Платформа: Windows только, x64 (WinAPI).
-- Персистентность: JSON-файлы, библиотека `nlohmann/json` (header-only, через CMake FetchContent).
+- Персистентность: JSONL-файлы (JSON Lines), библиотека `nlohmann/json` (header-only, через CMake FetchContent).
 - Telegram-бот: tgbot-cpp (обуславливает требование C++20).
 - IDE: VS Code (в `.gitignore` также шаблоны CLion/JetBrains).
 

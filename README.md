@@ -16,7 +16,7 @@ Windows-приложение (x64), которое в фоне отслежив�
 - **Реальное время работы** — определяет простой по вводу мыши/клавиатуры
   (`GetLastInputInfo`).
 - **Учёт сессий** — фиксирует события загрузки, выключения, сна и пробуждения.
-- **Локальное хранение** — история активности и сессий в JSON-файлах, без базы данных.
+- **Локальное хранение** — история активности и сессий в JSONL-файлах (JSON Lines), без базы данных.
 - **Отчёты в Telegram** — бот отправляет сводки родителю по запросу или по расписанию.
 
 ## Статус проекта
@@ -27,16 +27,16 @@ Windows-приложение (x64), которое в фоне отслежив�
 
 - C++20, CMake >= 3.16
 - Windows x64 (WinAPI)
-- Хранение — JSON-файлы (`nlohmann/json` через CMake FetchContent)
+- Хранение — JSONL-файлы (`nlohmann/json` через CMake FetchContent)
 - Telegram-бот — tgbot-cpp
 
 ## Планируемая структура
 
-- `domain/` — доменные типы и интерфейсы (`IProcessMonitor`, `IInputMonitor`,
-  `ISessionProvider`, `IStorage`)
-- `application/` — оркестрация сбора данных, хранения и отчётности
-- `infrastructure/` — WinAPI-адаптеры, JSON-хранилище, Telegram-бот
-- `providers/` — связка интерфейсов domain с реализациями infrastructure
+- `domain/` — структуры (`ProcessInfo`, `ActivityInterval`, `Session`) и интерфейсы
+  (`IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`)
+- `application/` — вся логика: цикл мониторинга, агрегация статистики, разбор команд
+- `infrastructure/` — WinAPI-адаптеры, JSONL-хранилище, Telegram-бот; изолированы,
+  чтобы при отладке подменяться на моки
 
 ## Открытые вопросы
 

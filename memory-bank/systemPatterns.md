@@ -1,16 +1,16 @@
 # System Patterns
 
 ## Архитектура (слои)
-- `domain/` — чистые данные и интерфейсы. Запрещены WinAPI и Telegram.
-- `application/` — оркестрация и бизнес-логика; зависит только от интерфейсов domain.
-- `infrastructure/` — реализации: WinAPI-обёртки, JSON-хранилище, Telegram-бот; реализуют
-  интерфейсы domain.
-- `providers/` — мосты/адаптеры между domain и infrastructure.
+- `domain/` — чистые данные и интерфейсы: структуры `ProcessInfo`, `ActivityInterval`,
+  `Session` и 4–5 интерфейсов. Запрещены WinAPI и Telegram.
+- `application/` — вся логика: цикл мониторинга, агрегация статистики, разбор команд;
+  зависит только от интерфейсов domain.
+- `infrastructure/` — WinAPI, JSONL-хранилище, Telegram-бот; реализуют интерфейсы domain,
+  изолированы, чтобы при отладке подменяться на моки.
 
-Направление зависимостей:
-`application -> domain`, `infrastructure -> domain`, `providers` связывают
-интерфейсы domain с реализациями infrastructure. Зависимостей domain от
-верхних слоёв быть не должно.
+Направление зависимостей: `application -> domain`, `infrastructure -> domain`;
+связывание реализаций с интерфейсами происходит в `main()` (composition root).
+Зависимостей domain от верхних слоёв быть не должно.
 
 ## Ключевые интерфейсы (сигнатуры менять нельзя без согласования)
 - `IProcessMonitor` — активный `ProcessInfo` (pid, exeName, windowTitle).
@@ -27,22 +27,24 @@
 
 ## Технические решения
 - C++20 (требуется tgbot-cpp), CMake >= 3.16, Windows x64 (WinAPI).
-- Персистентность — JSON-файлы через `IStorage` (`JsonStorage` в infrastructure),
+- Персистентность — JSONL-файлы через `IStorage` (`JsonlStorage` в infrastructure),
   библиотека `nlohmann/json` (header-only, подключается через CMake FetchContent).
 - Доставка отчётов — Telegram-бот на tgbot-cpp в слое infrastructure.
 - Мониторинг ввода — WinAPI `GetLastInputInfo` в инфраструктурном адаптере.
 
 ## Принципы
 - Инверсия зависимостей: application знает только интерфейсы, не реализации.
-- Инфраструктурные детали (WinAPI/JSON-файлы/Telegram) изолированы от бизнес-логики.
+- Инфраструктурные детали (WinAPI/JSONL/Telegram) изолированы от бизнес-логики и
+  подменяются на моки при отладке.
 
-## Хранение данных (JSON)
-- БД не используется; всё хранение — JSON-файлы за интерфейсом `IStorage`.
+## Хранение данных (JSONL)
+- БД не используется; всё хранение — JSONL-файлы (JSON Lines, один JSON-объект
+  в строке) за интерфейсом `IStorage`.
 - Каталог данных: `%APPDATA%\child-activity-monitor\` (уточняемо).
 - Файлы:
-  - `activity-YYYY-MM-DD.json` — записи активности за день;
-  - `sessions.json` — события сессий (boot/shutdown/sleep/resume).
+  - `activity-YYYY-MM-DD.jsonl` — записи активности/интервалы за день;
+  - `sessions.jsonl` — события сессий (boot/shutdown/sleep/resume).
 - Атомарная запись: пишем во временный файл, затем заменяем целевой через
   `MoveFileEx(..., MOVEFILE_REPLACE_EXISTING)`.
 - Ретеншн: старые дневные файлы удаляются по политике (TBD).
-- Реализация: `JsonStorage : IStorage` в слое infrastructure.
+- Реализация: `JsonlStorage : IStorage` в слое infrastructure.
