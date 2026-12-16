@@ -2,8 +2,12 @@
 
 ## Layering
 - domain/ : pure data structures (ProcessInfo, ActivityInterval, Session) and 4-5 interfaces. NO WinAPI, NO Telegram
-- application/ : all business logic: monitoring loop, statistics aggregation, command parsing. Depends only on domain interfaces
-- infrastructure/ : WinAPI wrappers, JSONL storage, Telegram bot; implements domain interfaces. Isolated so every dependency can be swapped for a mock during debugging
+  Domain is not a layer for its own sake: it is the contract between application and infrastructure.
+  Without it application and infrastructure would couple directly and application logic could not be tested without real WinAPI/Telegram.
+- application/ : the core. ALL business logic lives here: monitoring loop, statistics aggregation, command parsing.
+  Depends only on domain interfaces. Logic must not be spread across infrastructure.
+- infrastructure/ : WinAPI wrappers, JSONL storage, Telegram bot; implements domain interfaces.
+  Isolated so every dependency can be swapped for a mock during debugging.
 - No separate providers/ layer: implementations are wired into application in main() (composition root)
 
 ## Persistence
@@ -22,6 +26,10 @@
 - Classes: PascalCase
 - Interfaces: I prefix (IProcessMonitor)
 - Namespaces: childmonitor::domain, childmonitor::application, etc.
+
+## Run mode
+- Release build: windowless background process (no console, no UI).
+- Development/Debug build: console subsystem, debug output goes to console.
 
 ## C++ Standard
 - C++20 (required by tgbot-cpp)
