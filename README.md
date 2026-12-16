@@ -21,10 +21,12 @@ Windows-приложение (x64), которое в фоне отслежив�
 
 ## Статус проекта
 
-В разработке. Реализован этап 1 — каркас сборки и слой `domain`:
-`CMakeLists.txt`, структуры `ProcessInfo`, `ActivityInterval`, `Session`, интерфейсы
-`IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`, минимальный `main.cpp`.
-Логика и инфраструктурные адаптеры впереди.
+В разработке. Реализованы этап 1 (каркас сборки и слой `domain`: `CMakeLists.txt`, структуры
+`ProcessInfo`, `ActivityInterval`, `Session`, интерфейсы `IProcessMonitor`, `IInputMonitor`,
+`ISessionProvider`, `IStorage`) и этап 2 — WinAPI-адаптеры в `src/infrastructure/`:
+`WinProcessMonitor` (активный процесс и заголовок окна), `WinInputMonitor` (простой ввода
+через `GetLastInputInfo`), `WinSessionProvider` (boot/shutdown/sleep/resume из системного
+журнала событий Windows). Логика в `application/`, JSONL-хранилище и Telegram-бот впереди.
 
 ## Сборка
 

@@ -79,4 +79,26 @@
 ## Текущее состояние репозитория
 - Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `src/main.cpp`, `.clinerules/*`,
   `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса), `src/application/.gitkeep`,
-  `src/infrastructure/.gitkeep`. Весь исходный код — под `src/`.
+  `src/infrastructure/*` (WinAPI-адаптеры). Весь исходный код — под `src/`.
+
+## Инфраструктурные адаптеры (этап 2)
+- Цель CMake `infrastructure` (STATIC, `/W4 /permissive-`, `WIN32_LEAN_AND_MEAN`, `NOMINMAX`),
+  линкуется с `domain` и `advapi32`; исполняемый файл линкуется с `infrastructure`.
+  Заголовки адаптеров не включают `<windows.h>` — WinAPI только в `.cpp`.
+- `WinProcessMonitor : IProcessMonitor` — `GetForegroundWindow` →
+  `GetWindowThreadProcessId` → `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` +
+  `QueryFullProcessImageNameW` (имя .exe из пути) + `GetWindowTextW` (заголовок окна);
+  строки конвертируются wide → UTF-8; при недоступности процесса (`OpenProcess` не удался)
+  возвращается `ProcessInfo` с пустым `exeName`.
+- `WinInputMonitor : IInputMonitor` — `GetLastInputInfo` + `GetTickCount`;
+  беззнаковая разность тиков (`DWORD`) корректна при переполнении счётчика (~49 дней);
+  при ошибке API — 0 секунд.
+- `WinSessionProvider : ISessionProvider` — читает системный журнал событий Windows
+  (`OpenEventLogW`/`ReadEventLogW`, sequential + forwards). Маппинг:
+  - `Microsoft-Windows-Kernel-General` 12 → Boot, 13 → Shutdown;
+  - `Microsoft-Windows-Kernel-Power` 42 → Sleep, 107 → Resume;
+  - `Power-Troubleshooter` 1 → Resume.
+  Результат сортируется по времени и дедуплицируется; при ошибке открытия/чтения журнала
+  возвращается пустой список.
+- `src/main.cpp`: в Debug выводит smoke-строки (активный процесс, простой, число событий
+  сессий и последнее событие); в Release — ничего не делает (до этапа 6 — composition root).

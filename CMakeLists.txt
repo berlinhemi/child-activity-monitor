@@ -20,13 +20,20 @@ target_compile_features(domain INTERFACE cxx_std_20)
 # (target is added when the first application sources appear)
 
 # --- infrastructure: WinAPI / JSONL / Telegram adapters ---
-# (target is added when the first infrastructure sources appear)
+add_library(infrastructure STATIC
+  "${SRC_DIR}/infrastructure/WinProcessMonitor.cpp"
+  "${SRC_DIR}/infrastructure/WinInputMonitor.cpp"
+  "${SRC_DIR}/infrastructure/WinSessionProvider.cpp")
+target_include_directories(infrastructure PUBLIC "${SRC_DIR}/infrastructure")
+target_link_libraries(infrastructure PUBLIC domain PRIVATE advapi32)
+target_compile_definitions(infrastructure PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 # --- executable: composition root ---
 add_executable(child-activity-monitor "${SRC_DIR}/main.cpp")
-target_link_libraries(child-activity-monitor PRIVATE domain)
+target_link_libraries(child-activity-monitor PRIVATE domain infrastructure)
 
 if(MSVC)
+  target_compile_options(infrastructure PRIVATE /W4 /permissive-)
   target_compile_options(child-activity-monitor PRIVATE /W4 /permissive-)
   # Keep a regular main() as the entry point for the windowless Release build.
   target_link_options(child-activity-monitor PRIVATE

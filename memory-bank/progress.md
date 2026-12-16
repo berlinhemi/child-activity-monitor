@@ -9,17 +9,26 @@
   - `src/main.cpp` (заглушка): в Debug печатает строку в консоль, в Release ничего не делает;
   - подсистема: Debug — CONSOLE, Release — WINDOWS (без окна); проверено чтением PE-заголовка;
   - сборка Debug и Release проходит без ошибок.
+- Этап 2 (WinAPI-адаптеры в `src/infrastructure/`):
+  - цель CMake `infrastructure` (STATIC, линкуется с `domain` + `advapi32`), exe линкуется с ней;
+  - `WinProcessMonitor` — активный процесс/окно (foreground window → PID → exe + title, UTF-8);
+  - `WinInputMonitor` — простой ввода (`GetLastInputInfo`, 0 при ошибке);
+  - `WinSessionProvider` — boot/shutdown/sleep/resume из системного журнала событий
+    (`Kernel-General` 12/13, `Kernel-Power` 42/107, `Power-Troubleshooter` 1), сортировка + дедуп;
+  - Debug-сборка дополнена smoke-выводом `main.cpp`; проверено live: активный процесс VSCode,
+    простой 0 с, 508 событий сессий, последний Boot совпал с журналом (Kernel-General 12);
+  - сборка Debug и Release проходит без предупреждений.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
 
 ## Что осталось
 - [x] `CMakeLists.txt` (CMake >= 3.16, C++20, x64, Windows).
-- [x] Структура каталогов: `src/domain/`, `src/application/`, `src/infrastructure/` (последние два пока с `.gitkeep`).
+- [x] Структура каталогов: `src/domain/`, `src/application/`, `src/infrastructure/` (`application/` пока с `.gitkeep`, в `infrastructure/` — WinAPI-адаптеры).
 - [x] Доменные типы `ProcessInfo`, `ActivityInterval`, `Session`.
 - [x] Интерфейсы `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
 - [x] Подсистема: Release — без окна (Windows subsystem), Debug — консоль с выводом отладки.
-- [ ] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
+- [x] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
 - [ ] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
 - [ ] Telegram-бот (tgbot-cpp) для отчётов.
 - [ ] Оркестрация в `application/` (сбор, персистентность, отчётность).
