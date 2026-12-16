@@ -1,26 +1,36 @@
 # Progress
 
 ## Что работает
-- Пока ничего из функциональности не реализовано — проект на стадии инициализации.
-- Настроен репозиторий: README, `.gitignore` под CMake, `.clinerules/`.
+- Этап 1 (каркас + домен):
+  - `CMakeLists.txt`: C++20, x64, Windows-only, цель `child-activity-monitor`, INTERFACE-цель `domain`;
+  - структуры `domain/ProcessInfo.h`, `domain/ActivityInterval.h`, `domain/Session.h`;
+  - интерфейсы `domain/IProcessMonitor.h`, `domain/IInputMonitor.h`,
+    `domain/ISessionProvider.h`, `domain/IStorage.h`;
+  - `main.cpp` (заглушка): в Debug печатает строку в консоль, в Release ничего не делает;
+  - подсистема: Debug — CONSOLE, Release — WINDOWS (без окна); проверено чтением PE-заголовка;
+  - сборка Debug и Release проходит без ошибок.
+- Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
 
 ## Что осталось
-- [ ] `CMakeLists.txt` (CMake >= 3.16, C++20, x64, Windows).
-- [ ] Структура каталогов: `domain/`, `application/`, `infrastructure/`.
-- [ ] Доменные типы `ProcessInfo`, `ActivityInterval`, `Session`.
-- [ ] Интерфейсы `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
+- [x] `CMakeLists.txt` (CMake >= 3.16, C++20, x64, Windows).
+- [x] Структура каталогов: `domain/`, `application/`, `infrastructure/` (последние два пока с `.gitkeep`).
+- [x] Доменные типы `ProcessInfo`, `ActivityInterval`, `Session`.
+- [x] Интерфейсы `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
+- [x] Подсистема: Release — без окна (Windows subsystem), Debug — консоль с выводом отладки.
 - [ ] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
 - [ ] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
 - [ ] Telegram-бот (tgbot-cpp) для отчётов.
 - [ ] Оркестрация в `application/` (сбор, персистентность, отчётность).
-- [ ] Точка входа и подсистема: Release — без окна, Debug — консоль с выводом отладки.
+- [ ] Composition root в `main()`: связывание реализаций.
 - [ ] Тесты.
 
 ## Известные проблемы / заметки
 - Windows-only проект: в Linux-окружении сборка и запуск невозможны.
-- Отсутствуют исходники и система сборки.
+- Окружение: `cmake`/`cl` не в PATH; используется встроенный в VS 18 Insiders CMake 4.3.1
+  (`C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`),
+  компилятор MSVC 19.52, Windows SDK 10.0.26100.0. Генератор: `Visual Studio 18 2026` (по умолчанию), `-A x64`.
 - Решение: БД не используется, хранение — JSONL-файлы (`JsonlStorage`, `nlohmann/json`).
 - Решение: режим работы — Release без окна (фон), Debug/разработка — консоль с выводом отладки.
 

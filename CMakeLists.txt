@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.16)
+project(child-activity-monitor LANGUAGES CXX)
+
+if(NOT WIN32)
+  message(FATAL_ERROR "child-activity-monitor is a Windows-only project")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# --- domain: pure data structures and interfaces (no WinAPI, no Telegram) ---
+add_library(domain INTERFACE)
+target_include_directories(domain INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/domain")
+target_compile_features(domain INTERFACE cxx_std_20)
+
+# --- application: all business logic; depends on domain interfaces only ---
+# (target is added when the first application sources appear)
+
+# --- infrastructure: WinAPI / JSONL / Telegram adapters ---
+# (target is added when the first infrastructure sources appear)
+
+# --- executable: composition root ---
+add_executable(child-activity-monitor main.cpp)
+target_link_libraries(child-activity-monitor PRIVATE domain)
+
+if(MSVC)
+  target_compile_options(child-activity-monitor PRIVATE /W4 /permissive-)
+  # Keep a regular main() as the entry point for the windowless Release build.
+  target_link_options(child-activity-monitor PRIVATE
+    "$<$<NOT:$<CONFIG:Debug>>:/ENTRY:mainCRTStartup>")
+endif()
+
+# Run mode: Release is a windowless background process (Windows subsystem),
+# Debug/development is a console app with debug output.
+set_target_properties(child-activity-monitor PROPERTIES
+  WIN32_EXECUTABLE "$<NOT:$<CONFIG:Debug>>")

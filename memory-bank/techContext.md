@@ -15,25 +15,28 @@
   тянуть WinAPI/Telegram.
 
 ## Зависимости
-- Управляются через CMake; файл `CMakeLists.txt` на момент инициализации
-  memory bank ещё не создан.
-- Планируемые зависимости: `nlohmann/json` (FetchContent), `tgbot-cpp` (FetchContent).
+- Управляются через CMake; `CMakeLists.txt` создан (этап 1: только `domain` INTERFACE-цель).
+- Планируемые зависимости: `nlohmann/json` (FetchContent, этап 3), `tgbot-cpp` (FetchContent, этап 5).
 - `.gitignore` настроен под артефакты CMake (`CMakeCache.txt`, `CMakeFiles`,
-  `_deps`, `compile_commands.json` и т.д.).
+  `_deps`, `compile_commands.json`, `build/` и т.д.).
 
 ## Режим работы
 - Release: фоновый процесс без окна — подсистема Windows, без консоли и UI.
 - Debug/разработка: консольная подсистема, отладочная информация выводится в консоль.
-- Механизм выбора подсистемы (CMake `WIN32_EXECUTABLE` / generator expression
-  `$<CONFIG:...>` или отдельная опция) — уточнить при создании `CMakeLists.txt`.
+- Реализовано в `CMakeLists.txt`: `WIN32_EXECUTABLE "$<NOT:$<CONFIG:Debug>>"`;
+  в Release дополнительно `/ENTRY:mainCRTStartup` (MSVC), чтобы точкой входа оставался `main()`.
 
 ## Сборка и запуск
-- Пока не настроены (нет `CMakeLists.txt`, нет исходников).
-- Ожидаемые шаги (после создания CMake-проекта):
+- Тулчейн: VS 18 Insiders (MSVC 19.52), встроенный CMake 4.3.1, Windows SDK 10.0.26100.0.
+  `cmake` и `cl` не в PATH: использовался путь
+  `C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`.
+- Генератор: `Visual Studio 18 2026` (по умолчанию), платформа `-A x64`.
+- Команды:
   - `cmake -S . -B build -A x64`
-  - `cmake --build build --config Release`
+  - `cmake --build build --config Debug` → `build\Debug\child-activity-monitor.exe` (консоль)
+  - `cmake --build build --config Release` → `build\Release\child-activity-monitor.exe` (без окна)
 
 ## Текущее состояние репозитория
-- Файлы: `README.md`, `.gitignore`, `.clinerules/architecture.md`,
-  `.clinerules/memory-bank.md`, `memory-bank/*`.
-- Исходный код отсутствует.
+- Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `main.cpp`, `.clinerules/*`,
+  `memory-bank/*`, `domain/*` (3 структуры + 4 интерфейса), `application/.gitkeep`,
+  `infrastructure/.gitkeep`.

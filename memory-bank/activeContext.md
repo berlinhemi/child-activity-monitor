@@ -1,9 +1,16 @@
 # Active Context
 
 ## Текущий фокус
-- Актуализация документации: три слоя, JSONL-хранилище.
+- Этап 1 завершён: каркас CMake + слой `domain` (структуры и интерфейсы), сборка Debug/Release проверена.
+- Следующий этап — WinAPI-адаптеры в `infrastructure/`.
 
 ## Недавние изменения
+- Создан `CMakeLists.txt` (C++20, x64, `domain` INTERFACE-цель, sub-system Release=WINDOWS/Debug=CONSOLE,
+  `/ENTRY:mainCRTStartup` для Release).
+- Добавлены `domain/ProcessInfo.h`, `ActivityInterval.h`, `Session.h`, `IProcessMonitor.h`,
+  `IInputMonitor.h`, `ISessionProvider.h`, `IStorage.h` и заглушка `main.cpp`.
+- Проверена сборка: `cmake -S . -B build -A x64`, Debug и Release собираются;
+  Debug — CONSOLE с выводом в консоль, Release — WINDOWS (без окна).
 - В документации закреплено обоснование слоёв: `domain/` — контракт (иначе application
   и infrastructure сцепятся, логику не протестировать без WinAPI/Telegram),
   `application/` — ядро (логику нельзя размазывать по infrastructure), `infrastructure/` —
@@ -23,13 +30,12 @@
   `docs: add empty TODO list`, `Initial commit`.
 
 ## Следующие шаги
-1. Спроектировать структуру каталогов (`src/domain`, `src/application`,
-   `src/infrastructure`) и `CMakeLists.txt` (CMake >= 3.16, C++20).
-2. Определить доменные типы `ProcessInfo`, `ActivityInterval`, `Session` и интерфейсы
-   `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
-3. Реализовать инфраструктурные адаптеры: WinAPI (`GetLastInputInfo`, активное
-   окно/процесс), JSONL-хранилище (`JsonlStorage`, `nlohmann/json`), Telegram-бот (tgbot-cpp).
-4. Настроить сборку под Windows x64 и базовые тесты.
+1. `infrastructure/`: WinAPI-адаптеры `WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`
+   (цель `infrastructure`, линкуется с `domain`).
+2. `JsonlStorage : IStorage` (`nlohmann/json` через FetchContent, атомарная запись).
+3. `application/`: цикл мониторинга, агрегация статистики, разбор команд; тесты с моками.
+4. Telegram-бот (tgbot-cpp), reports.
+5. Composition root в `main()` и реальный фоновый цикл.
 
 ## Активные решения / ограничения
 - Строго следовать `.clinerules/architecture.md`: `domain/` не зависит от
@@ -38,4 +44,6 @@
 - Режим работы: Release — без окна (фон); Debug/разработка — консоль с выводом отладки.
 
 ## Заметки
-- Текущее окружение — Windows (x64), сборка возможна после создания `CMakeLists.txt`.
+- Текущее окружение — Windows (x64). VS 18 Insiders (MSVC 19.52), CMake 4.3.1 встроен в VS
+  (в PATH отсутствует), генератор `Visual Studio 18 2026`, `-A x64`.
+- Каталоги исходников — в корне репозитория: `domain/`, `application/`, `infrastructure/`.

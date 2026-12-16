@@ -21,7 +21,22 @@ Windows-приложение (x64), которое в фоне отслежив�
 
 ## Статус проекта
 
-В разработке: репозиторий содержит документацию и memory bank, исходный код ещё не написан.
+В разработке. Реализован этап 1 — каркас сборки и слой `domain`:
+`CMakeLists.txt`, структуры `ProcessInfo`, `ActivityInterval`, `Session`, интерфейсы
+`IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`, минимальный `main.cpp`.
+Логика и инфраструктурные адаптеры впереди.
+
+## Сборка
+
+Требования: Windows x64, Visual Studio (MSVC), CMake >= 3.16.
+
+```powershell
+cmake -S . -B build -A x64
+cmake --build build --config Debug
+cmake --build build --config Release
+```
+
+Сборка `Debug` — консольное приложение, `Release` — без окна (подсистема Windows).
 
 ## Режим работы
 
