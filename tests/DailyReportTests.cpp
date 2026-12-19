@@ -163,17 +163,17 @@ TEST_F(DailyReportTest, BuildsHourlyBreakdownSkippingEmptyHours) {
     // Hour 11:00 has no activity and is omitted; the 09:40-10:20 interval is split at 10:00.
     ASSERT_EQ(report.hours.size(), 3u);
     EXPECT_EQ(report.hours[0],
-              (HourActivity{utcTime(2026, 12, 19, 9, 0),
+              (HourActivity{utcTime(2026, 12, 19, 9, 0), utcTime(2026, 12, 19, 10, 0),
                             ActivitySummary{std::chrono::minutes{30},
                                             {{"notepad.exe", std::chrono::minutes{20}},
                                              {"chrome.exe", std::chrono::minutes{10}}}}}));
     EXPECT_EQ(report.hours[1],
-              (HourActivity{utcTime(2026, 12, 19, 10, 0),
+              (HourActivity{utcTime(2026, 12, 19, 10, 0), utcTime(2026, 12, 19, 11, 0),
                             ActivitySummary{std::chrono::minutes{40},
                                             {{"firefox.exe", std::chrono::minutes{20}},
                                              {"notepad.exe", std::chrono::minutes{20}}}}}));
     EXPECT_EQ(report.hours[2],
-              (HourActivity{utcTime(2026, 12, 19, 12, 0),
+              (HourActivity{utcTime(2026, 12, 19, 12, 0), utcTime(2026, 12, 19, 13, 0),
                             ActivitySummary{std::chrono::minutes{10},
                                             {{"firefox.exe", std::chrono::minutes{10}}}}}));
 }
@@ -232,18 +232,27 @@ TEST(DailyReportFormatTest, RendersHourlyTopThreeOnly) {
     DailyReport report;
     report.date = kLocalDate;
     report.hours = {
-        {utcAt(9, 0),
+        {utcAt(9, 0), utcAt(10, 0),
          ActivitySummary{std::chrono::minutes{60},
                          {{"alpha.exe", std::chrono::minutes{30}},
                           {"beta.exe", std::chrono::minutes{15}},
                           {"gamma.exe", std::chrono::minutes{10}},
                           {"delta.exe", std::chrono::minutes{5}}}}},
-        {utcAt(11, 0),
+        {utcAt(11, 0), utcAt(12, 0),
          ActivitySummary{std::chrono::minutes{10}, {{"firefox.exe", std::chrono::minutes{10}}}}},
     };
 
     const auto formatClock = [](std::chrono::system_clock::time_point tp) {
-        return tp == utcAt(9, 0) ? std::string{"09:00"} : std::string{"11:00"};
+        if (tp == utcAt(9, 0)) {
+            return std::string{"09:00"};
+        }
+        if (tp == utcAt(10, 0)) {
+            return std::string{"10:00"};
+        }
+        if (tp == utcAt(11, 0)) {
+            return std::string{"11:00"};
+        }
+        return std::string{"12:00"};
     };
 
     EXPECT_EQ(formatDailyReport(report, formatClock),
@@ -252,8 +261,8 @@ TEST(DailyReportFormatTest, RendersHourlyTopThreeOnly) {
               "Активное время: 0 мин\n"
               "  (нет данных)\n"
               "По часам:\n"
-              "  09:00  alpha.exe — 30 мин; beta.exe — 15 мин; gamma.exe — 10 мин\n"
-              "  11:00  firefox.exe — 10 мин\n"
+              "  09-10  alpha.exe — 30 мин; beta.exe — 15 мин; gamma.exe — 10 мин\n"
+              "  11-12  firefox.exe — 10 мин\n"
               "Сессии:\n"
               "  (нет событий)\n");
 }

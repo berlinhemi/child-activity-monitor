@@ -37,7 +37,8 @@
 - `DailyReport` — `buildDailyReport(storage, localDate, fromUtc, toUtc, now, hourSlots = {})` →
   `DailyReport` (`date`, `totalOn` из сессий Boot/Resume→Shutdown/Sleep с обрезкой по дню,
   `activity` с клипом, `hours` — по `HourSlot` с `totalActive > 0`, `sessions` дня);
-  `formatDuration`, `formatDailyReport` — русский текстовый отчёт с секцией «По часам:» (топ-3).
+  `formatDuration`, `formatDailyReport` — русский текстовый отчёт с секцией «По часам:»
+  (подпись `ЧЧ-ЧЧ` из `hourStartUtc`/`hourEndUtc`, топ-3 приложений).
   Локальные границы дня/часов считает `LocalTime` (`infrastructure`) и передаёт в application.
 - Тесты — `tests/ApplicationTests`-набор (`application_tests`, gmock): моки интерфейсов domain
   в `tests/DomainMocks.h` (без `final`, т.к. `NiceMock`/`StrictMock` наследуются от мока).

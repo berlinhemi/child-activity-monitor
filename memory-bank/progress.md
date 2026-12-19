@@ -75,7 +75,8 @@
     `buildDailyReport(..., now, hourSlots = {})` для каждого слота `summarizeActivity(intervals,
     slot.startUtc, slot.endUtc)` (интервал через границу часа делится между часами);
   - `formatDailyReport`: секция «По часам:» между списком приложений и «Сессии:» —
-    `HH:00  app — время; app — время; app — время` (топ-3 на час; если `hours` пуст — секции нет);
+    `ЧЧ-ЧЧ  app — время; app — время; app — время` (подпись — диапазон локальных часов
+    `hourStartUtc..hourEndUtc`, топ-3 на час; если `hours` пуст — секции нет);
   - `LocalTime::localDayHours(date)` — границы локальных часов дня через `mktime`
     (24 слота; 23/25 на днях DST, схлопнутые часы объединяются), `main.cpp` передаёт слоты в отчёт;
   - тесты: `BuildsHourlyBreakdownSkippingEmptyHours`, `RendersHourlyTopThreeOnly`,

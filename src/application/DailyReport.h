@@ -20,6 +20,7 @@ struct HourSlot {
 /// Activity summary of a single hour that had non-zero active time.
 struct HourActivity {
     std::chrono::system_clock::time_point hourStartUtc;
+    std::chrono::system_clock::time_point hourEndUtc;
     ActivitySummary activity;
 
     bool operator==(const HourActivity&) const = default;
