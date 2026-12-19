@@ -14,7 +14,10 @@
 ## Persistence
 - No database. Persistence is via JSONL files (JSON Lines: one JSON object per line) behind IStorage (e.g. JsonlStorage : IStorage).
 - JSON library: nlohmann/json, header-only, pulled in via CMake FetchContent pinned to a release tag (v3.12.0, see memory-bank/techContext.md), never to main/master.
-- Atomic writes: write to a temp file, then replace the target with MoveFileEx(..., MOVEFILE_REPLACE_EXISTING).
+- Timestamps in JSONL: ISO-8601 UTC strings (YYYY-MM-DDTHH:MM:SS.mmmZ).
+- Append-only writes (activity and session logs): open the file in append mode and write the whole JSON line in a single write. Readers must tolerate empty, malformed and truncated lines (a crash may leave a torn last line) by skipping them.
+- Atomic full rewrite (compaction, retention, any read-modify-write of a whole file): write to a temp file, then replace the target with MoveFileEx(..., MOVEFILE_REPLACE_EXISTING).
+- Tests: GoogleTest via CMake FetchContent pinned to a release tag (v1.18.0, see memory-bank/techContext.md), enabled under BUILD_TESTING, run with CTest.
 
 ## Key Interfaces (do not change signatures without asking)
 - IProcessMonitor : returns active ProcessInfo (pid, exeName, windowTitle)

@@ -15,8 +15,10 @@
   запись — append одной полной строкой; чтение пропускает пустые/битые/неполные строки и
   строки с неизвестными полями/датами; время форматируется/парсится вручную (без `sscanf`).
 - Решение по записи: для JSONL выбран **append** (по решению пользователя), устойчивость к
-  оборванной последней строке обеспечивается читателем; атомарная замена temp+replace из
-  `.clinerules/architecture.md` остаётся для полной перезаписи (ретeншн/компакция, TBD).
+  оборванной последней строке обеспечивается читателем; закреплено в `.clinerules/architecture.md`
+  (Append-only writes / Atomic full rewrite): атомарная замена temp+replace — для полной
+  перезаписи (ретеншн/компакция, TBD). В `.clinerules` также добавлены формат времени ISO-8601 UTC
+  и правило тестов (GoogleTest v1.18.0, BUILD_TESTING, CTest).
 - Тесты: `tests/CMakeLists.txt` + `tests/JsonlStorageTests.cpp` (GoogleTest v1.18.0 через
   FetchContent с `GIT_TAG`, `gtest_force_shared_crt ON`, `gtest_discover_tests`, запуск через
   `ctest --test-dir build -C Debug`); 7 тестов, все проходят в Debug и Release.
