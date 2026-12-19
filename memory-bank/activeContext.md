@@ -1,14 +1,27 @@
 # Active Context
 
 ## Текущий фокус
-- Этап 4 завершён: логика в `src/application/` (`ActivityTracker`, `SessionSynchronizer`,
-  `ActivityStatistics`, `MonitorService`, `MonitorConfig`), цель CMake `application` зависит
-  только от `domain`; 24 теста на gmock (всего 31 с JsonlStorage) проходят в Debug и Release.
-- Следующий этап — composition root в `src/main.cpp`: связать WinAPI-адаптеры, `JsonlStorage`
-  и `MonitorService::run(stop)` (фоновый цикл), каталог данных `%APPDATA%\child-activity-monitor\`,
-  затем Telegram-бот и разбор команд/формат отчётов.
+- Этап 5 завершён: composition root в `src/main.cpp` (`--data-dir`, `--report [дата]`, `--help`,
+  фоновый цикл `MonitorService::run` с Ctrl+C → `flush`) и консольный текстовый отчёт за
+  локальный день (`DailyReport` + `LocalTime`); 42 теста проходят в Debug и Release.
+- Telegram-бот отложен: у пользователя пока нет сервера. Следующие шаги — durability открытого
+  интервала (checkpoint/скрытое окно на shutdown), ретеншн/компакция JSONL, при необходимости —
+  расширение отчёта (периоды включения, диаграмма по часам).
 
 ## Недавние изменения
+- Этап 5:
+  - `DailyReport.{h,cpp}` (application): `buildDailyReport(storage, localDate, fromUtc, toUtc, now)`
+    — интервалы из UTC-файлов, покрывающих локальный день (в т.ч. предыдущая дата для
+    пересечений через полночь), клип к `[fromUtc, toUtc)`; `totalOn` из сессий
+    Boot/Resume→Shutdown/Sleep с обрезкой по дню (открытый период закрывается `now`);
+    `formatDuration`, `formatDailyReport` (русский текст);
+  - `LocalTime.{h,cpp}` (infrastructure): `localDateOf`, `localDayRange` (`mktime`), `formatLocalClock`;
+  - `main.cpp`: CLI-разбор (`--data-dir`, `--report [ГГГГ-ММ-ДД]`, `--help`), `prepareConsoleOutput`
+    (Release: `AttachConsole` + `freopen(CONOUT$)` + CP UTF-8, если stdout не перенаправлен),
+    `SetConsoleCtrlHandler` → `gStop` → `run()` завершает цикл и делает `flush()`;
+  - CMake: `/utf-8` для MSVC; exe линкуется с `application` + `infrastructure`; тесты
+    `DailyReportTests.cpp` (8) + `LocalTimeTests.cpp` (3, цель `local_time_tests`);
+  - live: `--help` и `--report 2026-12-19` на тестовом каталоге (Debug/Release) — ок.
 - Этап 4 — `src/application/`:
   - `ActivityTracker`: конечный автомат интервалов (продление/смена процесса и заголовка окна,
     простой ≥ `idleThreshold` закрывает интервал в момент последнего ввода с клампом к старту,
@@ -79,13 +92,16 @@
   `docs: add empty TODO list`, `Initial commit`.
 
 ## Следующие шаги
-1. Composition root в `src/main.cpp`: `JsonlStorage` с каталогом
-   `%APPDATA%\child-activity-monitor\`, WinAPI-адаптеры, `MonitorService` с реальными
-   clock/sleeper, обработка остановки (Ctrl+C / флаг) и `run(stop)`; линк exe с `application`.
+1. Durability: периодический checkpoint открытого интервала или обработка завершения сеанса
+   Windows (скрытое окно `WM_QUERYENDSESSION`/`WM_ENDSESSION`) — чтобы не терять активность при
+   выключении/жёстком завершении; событие Shutdown/Sleep из журнала приходит только после
+   следующей загрузки.
 2. Telegram-бот (tgbot-cpp v1.14, пин на тег; требует системных Boost/libcurl/OpenSSL —
-   см. `techContext.md`, не чистый FetchContent), разбор команд и форматирование отчётов
-   (`ActivityStatistics` + `IStorage::loadActivityIntervals`).
+   см. `techContext.md`) — отложен до появления сервера; разбор команд и отправка
+   `formatDailyReport(...)` по расписанию/запросу.
 3. Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.
+4. Расширение `--report` (по желанию): список периодов включения, разбивка по часам,
+   отчёт за диапазон дат.
 
 ## Активные решения / ограничения
 - Строго следовать `.clinerules/architecture.md`: `domain/` не зависит от

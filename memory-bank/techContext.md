@@ -84,12 +84,15 @@
 
 ## Текущее состояние репозитория
 - Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `tests/` (`CMakeLists.txt`,
-  `JsonlStorageTests.cpp`, `DomainMocks.h`, `TestSupport.h`, `ActivityTrackerTests.cpp`,
-  `SessionSynchronizerTests.cpp`, `ActivityStatisticsTests.cpp`, `MonitorServiceTests.cpp`),
-  `src/main.cpp`, `.clinerules/*`, `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса),
+  `JsonlStorageTests.cpp`, `LocalTimeTests.cpp`, `DomainMocks.h`, `TestSupport.h`,
+  `ActivityTrackerTests.cpp`, `SessionSynchronizerTests.cpp`, `ActivityStatisticsTests.cpp`,
+  `MonitorServiceTests.cpp`, `DailyReportTests.cpp`), `src/main.cpp` (composition root + CLI),
+  `.clinerules/*`, `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса),
   `src/application/*` (`ActivityTracker`, `SessionSynchronizer`, `ActivityStatistics`,
-  `MonitorService`, `MonitorConfig`), `src/infrastructure/*` (WinAPI-адаптеры + `JsonlStorage`).
-  Весь исходный код — под `src/`.
+  `MonitorService`, `MonitorConfig`, `DailyReport`), `src/infrastructure/*` (WinAPI-адаптеры,
+  `JsonlStorage`, `LocalTime`). Весь исходный код — под `src/`.
+- MSVC: `/utf-8` (русские строки отчёта/CLI); Release — без консоли, `--report` работает через
+  `AttachConsole` + перенаправление или `CONOUT$`.
 
 ## Инфраструктурные адаптеры (этап 2)
 - Цель CMake `infrastructure` (STATIC, `/W4 /permissive-`, `WIN32_LEAN_AND_MEAN`, `NOMINMAX`),

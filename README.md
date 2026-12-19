@@ -23,10 +23,11 @@ Windows-приложение (x64), которое в фоне отслежив�
 
 В разработке. Реализованы этап 1 (каркас сборки и слой `domain`), этап 2 — WinAPI-адаптеры
 в `src/infrastructure/` (`WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`), этап 3 —
-JSONL-хранилище `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, ISO-8601 UTC, append)
-и этап 4 — логика в `src/application/` (цикл мониторинга `MonitorService`/`ActivityTracker`,
-синхронизация сессий `SessionSynchronizer`, агрегация `ActivityStatistics`) с тестами
-на GoogleTest/gmock v1.18.0 (31 тест). Впереди — связывание в `main()` и Telegram-бот.
+JSONL-хранилище `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, ISO-8601 UTC, append),
+этап 4 — логика в `src/application/` (цикл мониторинга `MonitorService`/`ActivityTracker`,
+синхронизация сессий `SessionSynchronizer`, агрегация `ActivityStatistics`) и этап 5 —
+composition root в `main.cpp` (фоновый мониторинг + Ctrl+C) и консольный текстовый отчёт
+за день (`--report`). Впереди — Telegram-бот (отложен до появления сервера) и ретеншн данных.
 
 ## Сборка
 
@@ -39,6 +40,39 @@ cmake --build build --config Release
 ```
 
 Сборка `Debug` — консольное приложение, `Release` — без окна (подсистема Windows).
+
+## Использование
+
+```powershell
+# фоновый мониторинг активности (остановка: Ctrl+C, открытый интервал сохраняется)
+child-activity-monitor.exe
+
+# текстовый отчёт за сегодняшний локальный день
+child-activity-monitor.exe --report
+
+# отчёт за конкретный локальный день
+child-activity-monitor.exe --report 2026-12-19
+
+# свой каталог данных (по умолчанию %APPDATA%\child-activity-monitor)
+child-activity-monitor.exe --data-dir D:\cam-data --report 2026-12-19
+```
+
+Пример отчёта:
+
+```
+Отчёт за 2026-12-19
+Компьютер включён: 5 ч
+Активное время: 1 ч 15 мин
+  game.exe — 45 мин
+  notepad.exe — 30 мин
+Сессии:
+  08:00  Загрузка
+  13:00  Сон
+```
+
+«Компьютер включён» считается по событиям сессий (Boot/Resume → Shutdown/Sleep, открытый
+период — до текущего момента), время — локальное. Активное время — сумма интервалов
+активности (без простоя ввода) по `exeName`.
 
 Зависимости (`nlohmann/json` v3.12.0, `googletest` v1.18.0) скачиваются CMake FetchContent
 при конфигурации (пин на теги релизов). Тесты (GoogleTest, CTest):

@@ -34,8 +34,19 @@
   `run(stop)` (цикл + `flush()` при остановке), `syncSessions()`. `Clock`/`Sleeper` — `std::function`
   с дефолтами (`system_clock::now` / `sleep_for`), инъекция для тестов без реального сна.
 - `MonitorConfig` — `sampleInterval` (5 с), `idleThreshold` (60 с), `sessionSyncInterval` (300 с).
+- `DailyReport` — `buildDailyReport(storage, localDate, fromUtc, toUtc, now)` → `DailyReport`
+  (`date`, `totalOn` из сессий Boot/Resume→Shutdown/Sleep с обрезкой по дню, `activity` с клипом,
+  `sessions` дня); `formatDuration`, `formatDailyReport` — русский текстовый отчёт.
 - Тесты — `tests/ApplicationTests`-набор (`application_tests`, gmock): моки интерфейсов domain
   в `tests/DomainMocks.h` (без `final`, т.к. `NiceMock`/`StrictMock` наследуются от мока).
+
+## Composition root и CLI (`src/main.cpp`)
+- `main.cpp` — единственное место, где связываются реализации: `JsonlStorage`, WinAPI-адаптеры,
+  `MonitorService`; `LocalTime` (`infrastructure`) даёт локальные границы дня и `HH:MM`.
+- CLI: `--data-dir <путь>` (по умолчанию `%APPDATA%\child-activity-monitor`),
+  `--report [ГГГГ-ММ-ДД]`, `--help`; без аргументов — фоновый цикл до Ctrl+C (`flush` в конце).
+- Release — GUI-подсистема: для `--report`/`--help` из консоли `AttachConsole` + `freopen(CONOUT$)`,
+  только если stdout не перенаправлен; `SetConsoleOutputCP(CP_UTF8)`; `/utf-8` для MSVC.
 
 ## Ключевые интерфейсы (сигнатуры менять нельзя без согласования)
 - `IProcessMonitor` — активный `ProcessInfo` (pid, exeName, windowTitle).

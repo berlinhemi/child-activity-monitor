@@ -49,6 +49,26 @@
     `ActivityStatisticsTests.cpp` (7), `MonitorServiceTests.cpp` (3); Debug и Release — 31/31 passed
     (7 JsonlStorage + 24 application), без предупреждений;
   - разбор команд отложен до этапа Telegram-бота: формат отчётов/команды — открытый вопрос.
+- Этап 5 (composition root + текстовый отчёт, без Telegram):
+  - `src/application/DailyReport.{h,cpp}`: `buildDailyReport(storage, localDate, fromUtc, toUtc, now)`
+    — грузит `activity-YYYY-MM-DD.jsonl` за все UTC-даты, покрывающие локальный день
+    (включая предыдущую дату для интервалов через полночь), клип к `[fromUtc, toUtc)`,
+    сессии дня (отсортированы), `totalOn` из Boot/Resume→Shutdown/Sleep (открытый период
+    закрывается `now`); `formatDuration` («2 ч 15 мин»/«45 мин»/«30 сек») и
+    `formatDailyReport` (русский текст, колонка «HH:MM  Событие»);
+  - `src/infrastructure/LocalTime.{h,cpp}`: `localDateOf`, `localDayRange` (локальная
+    полночь→UTC через `mktime`, DST-осознанно), `formatLocalClock` (`localtime_s`);
+  - `src/main.cpp`: CLI `[--data-dir <путь>] [--report [ГГГГ-ММ-ДД]] [--help]`; без аргументов —
+    фоновый цикл `MonitorService::run(stop)` (WinAPI-адаптеры + `JsonlStorage`, каталог по
+    умолчанию `%APPDATA%\child-activity-monitor`), `SetConsoleCtrlHandler` → `stop` + `flush`;
+    для Release (GUI-подсистема) `--report`/`--help` из консоли: `AttachConsole(ATTACH_PARENT_PROCESS)`
+    + `freopen("CONOUT$")` (только если stdout не перенаправлен) + `SetConsoleOutputCP(UTF8)`;
+    exe линкуется с `application` + `infrastructure`;
+  - CMake: `/utf-8` для MSVC (русские строки), цели `application`/`infrastructure` дополнены,
+    `local_time_tests`; тесты `DailyReportTests.cpp` (8) и `LocalTimeTests.cpp` (3) — итого 42 теста
+    (Debug/Release — 42/42 passed, сборка без предупреждений);
+  - live-проверка: `--help` и `--report 2026-12-19` на тестовых JSONL (Debug и Release) —
+    отчёт корректен (UTC+3, клип интервалов, сессии, «Компьютер включён: 5 ч»).
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -61,16 +81,29 @@
 - [x] Подсистема: Release — без окна (Windows subsystem), Debug — консоль с выводом отладки.
 - [x] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
 - [x] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
-- [ ] Telegram-бот (tgbot-cpp) для отчётов.
+- [x] Текстовый отчёт за день в консоли (`--report [дата]`, `DailyReport`, `LocalTime`).
+- [ ] Telegram-бот (tgbot-cpp) для отчётов — отложен: пока нет сервера.
 - [x] Логика в `application/`: цикл мониторинга (`MonitorService`, `ActivityTracker`), синхронизация
   сессий (`SessionSynchronizer`), агрегация статистики (`ActivityStatistics`).
-- [ ] Разбор команд и форматирование отчётов (вместе с Telegram-ботом; формат — открытый вопрос).
-- [ ] Composition root в `main()`: связывание реализаций и фоновый цикл `MonitorService::run`.
-- [x] Инфраструктура тестов: GoogleTest v1.18.0 (FetchContent), CTest; покрыты `JsonlStorage` и `application`.
+- [x] Composition root в `main()`: `--data-dir`/`--report`/`--help`, фоновый цикл `MonitorService::run`,
+  Ctrl+C → `stop` + `flush`; каталог по умолчанию `%APPDATA%\child-activity-monitor`.
+- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 42 теста
+  (`JsonlStorage`, `application`, `LocalTime`).
 - [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
 
 ## Известные проблемы / заметки
 - Windows-only проект: в Linux-окружении сборка и запуск невозможны.
+- Решение: БД не используется, хранение — JSONL-файлы (`JsonlStorage`, `nlohmann/json`).
+- Решение: режим работы — Release без окна (фон), Debug/разработка — консоль с выводом отладки.
+- Ограничение durability: `ActivityTracker` пишет интервал только при закрытии (смена окна,
+  простой, `flush`). При жёстком завершении процесса / выключении ПК открытый интервал
+  (до последней смены окна) теряется. Release — GUI-подсистема без консоли, поэтому
+  `SetConsoleCtrlHandler` не получает события logoff/shutdown. Возможное улучшение —
+  периодический checkpoint открытого интервала (например, раз в N минут закрывать и
+  открывать новый) либо скрытое окно с обработкой `WM_QUERYENDSESSION`/`WM_ENDSESSION`.
+- В `--report` для текущего дня «Компьютер включён» для незакрытого периода считается до `now`;
+  события сессий синхронизируются из журнала Windows при старте монитора (первый `tick`)
+  и далее раз в `sessionSyncInterval` (300 с).
 - Окружение: `cmake`/`cl` не в PATH; используется встроенный в VS 18 Insiders CMake 4.3.1
   (`C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`),
   компилятор MSVC 19.52, Windows SDK 10.0.26100.0. Генератор: `Visual Studio 18 2026` (по умолчанию), `-A x64`.
