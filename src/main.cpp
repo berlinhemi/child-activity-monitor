@@ -1,61 +1,185 @@
-#include <chrono>
-#include <ctime>
-#include <iomanip>
-#include <iostream>
+#include <windows.h>
 
-#include "ActivityInterval.h"
-#include "ProcessInfo.h"
-#include "Session.h"
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <iostream>
+#include <optional>
+#include <string>
+
+#include "DailyReport.h"
+#include "JsonlStorage.h"
+#include "LocalTime.h"
+#include "MonitorService.h"
 #include "WinInputMonitor.h"
 #include "WinProcessMonitor.h"
 #include "WinSessionProvider.h"
 
 namespace {
 
-const char* sessionEventName(childmonitor::domain::SessionEvent event) {
-    using childmonitor::domain::SessionEvent;
+std::atomic<bool> gStop{false};
+
+BOOL WINAPI onConsoleCtrl(DWORD event) {
     switch (event) {
-    case SessionEvent::Boot:
-        return "Boot";
-    case SessionEvent::Shutdown:
-        return "Shutdown";
-    case SessionEvent::Sleep:
-        return "Sleep";
-    case SessionEvent::Resume:
-        return "Resume";
+    case CTRL_C_EVENT:
+    case CTRL_BREAK_EVENT:
+    case CTRL_CLOSE_EVENT:
+    case CTRL_LOGOFF_EVENT:
+    case CTRL_SHUTDOWN_EVENT:
+        gStop.store(true);
+        return TRUE;
+    default:
+        return FALSE;
     }
-    return "Unknown";
+}
+
+const char* kUsage =
+    "Использование: child-activity-monitor [--data-dir <путь>] [--report [ГГГГ-ММ-ДД]]\n"
+    "  без аргументов    — фоновый мониторинг активности (остановка: Ctrl+C)\n"
+    "  --report [дата]   — текстовый отчёт за локальный день (по умолчанию сегодня)\n"
+    "  --data-dir <путь> — каталог данных (по умолчанию %APPDATA%\\child-activity-monitor)\n";
+
+bool parseIsoDate(const std::string& text, std::chrono::year_month_day& out) {
+    if (text.size() != 10 || text[4] != '-' || text[7] != '-') {
+        return false;
+    }
+    int parts[3] = {0, 0, 0};
+    const std::size_t start[3] = {0, 5, 8};
+    const std::size_t count[3] = {4, 2, 2};
+    for (std::size_t i = 0; i < 3; ++i) {
+        for (std::size_t j = 0; j < count[i]; ++j) {
+            const char ch = text[start[i] + j];
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+            parts[i] = parts[i] * 10 + (ch - '0');
+        }
+    }
+    const std::chrono::year_month_day date{
+        std::chrono::year{parts[0]} /
+        std::chrono::month{static_cast<unsigned>(parts[1])} /
+        std::chrono::day{static_cast<unsigned>(parts[2])}};
+    if (!date.ok()) {
+        return false;
+    }
+    out = date;
+    return true;
+}
+
+struct CommandLine {
+    std::optional<std::filesystem::path> dataDir;
+    bool report = false;
+    bool help = false;
+    bool valid = true;
+    std::optional<std::chrono::year_month_day> reportDate;
+};
+
+CommandLine parseCommandLine(int argc, char* argv[]) {
+    CommandLine cmd;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--help" || arg == "-h" || arg == "/?") {
+            cmd.help = true;
+        } else if (arg == "--report") {
+            cmd.report = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                std::chrono::year_month_day date{};
+                if (!parseIsoDate(argv[i + 1], date)) {
+                    cmd.valid = false;
+                    return cmd;
+                }
+                cmd.reportDate = date;
+                ++i;
+            }
+        } else if (arg == "--data-dir") {
+            if (i + 1 >= argc) {
+                cmd.valid = false;
+                return cmd;
+            }
+            cmd.dataDir = std::filesystem::path(argv[++i]);
+        } else {
+            cmd.valid = false;
+            return cmd;
+        }
+    }
+    return cmd;
+}
+
+std::filesystem::path defaultDataDirectory() {
+    wchar_t buffer[MAX_PATH];
+    const DWORD length = ::GetEnvironmentVariableW(L"APPDATA", buffer, MAX_PATH);
+    if (length > 0 && length < MAX_PATH) {
+        return std::filesystem::path(buffer) / L"child-activity-monitor";
+    }
+    return std::filesystem::temp_directory_path() / "child-activity-monitor";
+}
+
+/// The Release build is a windowless (GUI subsystem) exe: when started from a
+/// console with --report/--help, attach to that console so std::cout is visible.
+/// Redirected handles (`> file.txt`, pipes) are left untouched.
+void prepareConsoleOutput() {
+    if (::GetStdHandle(STD_OUTPUT_HANDLE) == nullptr && ::AttachConsole(ATTACH_PARENT_PROCESS)) {
+        FILE* stream = nullptr;
+        freopen_s(&stream, "CONOUT$", "w", stdout);
+    }
+    ::SetConsoleOutputCP(CP_UTF8);
+}
+
+int runReport(childmonitor::domain::IStorage& storage,
+              const std::optional<std::chrono::year_month_day>& requestedDate) {
+    using namespace childmonitor;
+    const auto now = std::chrono::system_clock::now();
+    const auto localDate = requestedDate ? *requestedDate : infrastructure::localDateOf(now);
+    const auto range = infrastructure::localDayRange(localDate);
+    const auto report =
+        application::buildDailyReport(storage, localDate, range.startUtc, range.endUtc, now);
+    std::cout << application::formatDailyReport(report, infrastructure::formatLocalClock);
+    return 0;
+}
+
+int runMonitor(childmonitor::domain::IStorage& storage,
+               [[maybe_unused]] const std::filesystem::path& dataDir) {
+    using namespace childmonitor;
+    infrastructure::WinProcessMonitor processMonitor;
+    infrastructure::WinInputMonitor inputMonitor;
+    infrastructure::WinSessionProvider sessionProvider;
+    application::MonitorService service(processMonitor, inputMonitor, sessionProvider, storage);
+#ifdef _DEBUG
+    std::cout << "child-activity-monitor: monitoring started\n"
+              << "data dir: " << dataDir.string() << "\n"
+              << "press Ctrl+C to stop\n";
+#endif
+    ::SetConsoleCtrlHandler(onConsoleCtrl, TRUE);
+    service.run(gStop);
+#ifdef _DEBUG
+    std::cout << "child-activity-monitor: stopped\n";
+#endif
+    return 0;
 }
 
 } // namespace
 
-int main() {
-#ifdef _DEBUG
+int main(int argc, char* argv[]) {
     using namespace childmonitor;
-    std::cout << "child-activity-monitor: debug build, console output enabled\n";
-
-    infrastructure::WinProcessMonitor processMonitor;
-    if (const auto active = processMonitor.activeProcess()) {
-        std::cout << "active process: pid=" << active->pid << " exe=\"" << active->exeName
-                  << "\" title=\"" << active->windowTitle << "\"\n";
-    } else {
-        std::cout << "active process: none\n";
+    const CommandLine cmd = parseCommandLine(argc, argv);
+    if (!cmd.valid) {
+        prepareConsoleOutput();
+        std::cerr << kUsage;
+        return 2;
+    }
+    if (cmd.help) {
+        prepareConsoleOutput();
+        std::cout << kUsage;
+        return 0;
     }
 
-    infrastructure::WinInputMonitor inputMonitor;
-    std::cout << "idle seconds: " << inputMonitor.secondsSinceLastInput().count() << '\n';
-
-    infrastructure::WinSessionProvider sessionProvider;
-    const auto sessions = sessionProvider.sessions();
-    std::cout << "session events: " << sessions.size() << '\n';
-    if (!sessions.empty()) {
-        const auto& last = sessions.back();
-        const std::time_t time = std::chrono::system_clock::to_time_t(last.timestamp);
-        std::tm local{};
-        localtime_s(&local, &time);
-        std::cout << "latest session event: " << sessionEventName(last.event) << " at "
-                  << std::put_time(&local, "%Y-%m-%d %H:%M:%S") << '\n';
+    const std::filesystem::path dataDir = cmd.dataDir ? *cmd.dataDir : defaultDataDirectory();
+    infrastructure::JsonlStorage storage(dataDir);
+    if (cmd.report) {
+        prepareConsoleOutput();
+        return runReport(storage, cmd.reportDate);
     }
-#endif
-    return 0;
+    return runMonitor(storage, dataDir);
 }
+

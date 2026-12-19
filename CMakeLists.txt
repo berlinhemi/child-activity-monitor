@@ -9,6 +9,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Source files and user-facing report strings are UTF-8.
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 include(FetchContent)
@@ -30,7 +35,8 @@ add_library(application STATIC
   "${SRC_DIR}/application/ActivityTracker.cpp"
   "${SRC_DIR}/application/SessionSynchronizer.cpp"
   "${SRC_DIR}/application/ActivityStatistics.cpp"
-  "${SRC_DIR}/application/MonitorService.cpp")
+  "${SRC_DIR}/application/MonitorService.cpp"
+  "${SRC_DIR}/application/DailyReport.cpp")
 target_include_directories(application PUBLIC "${SRC_DIR}/application")
 target_link_libraries(application PUBLIC domain)
 
@@ -39,14 +45,16 @@ add_library(infrastructure STATIC
   "${SRC_DIR}/infrastructure/WinProcessMonitor.cpp"
   "${SRC_DIR}/infrastructure/WinInputMonitor.cpp"
   "${SRC_DIR}/infrastructure/WinSessionProvider.cpp"
-  "${SRC_DIR}/infrastructure/JsonlStorage.cpp")
+  "${SRC_DIR}/infrastructure/JsonlStorage.cpp"
+  "${SRC_DIR}/infrastructure/LocalTime.cpp")
 target_include_directories(infrastructure PUBLIC "${SRC_DIR}/infrastructure")
 target_link_libraries(infrastructure PUBLIC domain PRIVATE advapi32 nlohmann_json::nlohmann_json)
 target_compile_definitions(infrastructure PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 # --- executable: composition root ---
 add_executable(child-activity-monitor "${SRC_DIR}/main.cpp")
-target_link_libraries(child-activity-monitor PRIVATE domain infrastructure)
+target_link_libraries(child-activity-monitor PRIVATE application infrastructure)
+target_compile_definitions(child-activity-monitor PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 if(MSVC)
   target_compile_options(application PRIVATE /W4 /permissive-)
