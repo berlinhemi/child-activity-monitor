@@ -26,7 +26,13 @@ target_include_directories(domain INTERFACE "${SRC_DIR}/domain")
 target_compile_features(domain INTERFACE cxx_std_20)
 
 # --- application: all business logic; depends on domain interfaces only ---
-# (target is added when the first application sources appear)
+add_library(application STATIC
+  "${SRC_DIR}/application/ActivityTracker.cpp"
+  "${SRC_DIR}/application/SessionSynchronizer.cpp"
+  "${SRC_DIR}/application/ActivityStatistics.cpp"
+  "${SRC_DIR}/application/MonitorService.cpp")
+target_include_directories(application PUBLIC "${SRC_DIR}/application")
+target_link_libraries(application PUBLIC domain)
 
 # --- infrastructure: WinAPI / JSONL / Telegram adapters ---
 add_library(infrastructure STATIC
@@ -43,6 +49,7 @@ add_executable(child-activity-monitor "${SRC_DIR}/main.cpp")
 target_link_libraries(child-activity-monitor PRIVATE domain infrastructure)
 
 if(MSVC)
+  target_compile_options(application PRIVATE /W4 /permissive-)
   target_compile_options(infrastructure PRIVATE /W4 /permissive-)
   target_compile_options(child-activity-monitor PRIVATE /W4 /permissive-)
   # Keep a regular main() as the entry point for the windowless Release build.
