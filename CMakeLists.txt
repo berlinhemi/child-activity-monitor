@@ -11,6 +11,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
+include(FetchContent)
+
+# --- dependencies: always pinned to release tags, never to branches ---
+FetchContent_Declare(nlohmann_json
+  GIT_REPOSITORY https://github.com/nlohmann/json.git
+  GIT_TAG v3.12.0
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(nlohmann_json)
+
 # --- domain: pure data structures and interfaces (no WinAPI, no Telegram) ---
 add_library(domain INTERFACE)
 target_include_directories(domain INTERFACE "${SRC_DIR}/domain")
@@ -23,9 +32,10 @@ target_compile_features(domain INTERFACE cxx_std_20)
 add_library(infrastructure STATIC
   "${SRC_DIR}/infrastructure/WinProcessMonitor.cpp"
   "${SRC_DIR}/infrastructure/WinInputMonitor.cpp"
-  "${SRC_DIR}/infrastructure/WinSessionProvider.cpp")
+  "${SRC_DIR}/infrastructure/WinSessionProvider.cpp"
+  "${SRC_DIR}/infrastructure/JsonlStorage.cpp")
 target_include_directories(infrastructure PUBLIC "${SRC_DIR}/infrastructure")
-target_link_libraries(infrastructure PUBLIC domain PRIVATE advapi32)
+target_link_libraries(infrastructure PUBLIC domain PRIVATE advapi32 nlohmann_json::nlohmann_json)
 target_compile_definitions(infrastructure PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 # --- executable: composition root ---
@@ -44,3 +54,16 @@ endif()
 # Debug/development is a console app with debug output.
 set_target_properties(child-activity-monitor PROPERTIES
   WIN32_EXECUTABLE "$<NOT:$<CONFIG:Debug>>")
+
+# --- tests (GoogleTest, pinned to a release tag) ---
+include(CTest)
+if(BUILD_TESTING)
+  # Single shared CRT for the MSVC build (gtest and our targets both /MD).
+  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+  FetchContent_Declare(googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG v1.18.0
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(googletest)
+  add_subdirectory(tests)
+endif()
