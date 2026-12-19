@@ -34,9 +34,11 @@
   `run(stop)` (цикл + `flush()` при остановке), `syncSessions()`. `Clock`/`Sleeper` — `std::function`
   с дефолтами (`system_clock::now` / `sleep_for`), инъекция для тестов без реального сна.
 - `MonitorConfig` — `sampleInterval` (5 с), `idleThreshold` (60 с), `sessionSyncInterval` (300 с).
-- `DailyReport` — `buildDailyReport(storage, localDate, fromUtc, toUtc, now)` → `DailyReport`
-  (`date`, `totalOn` из сессий Boot/Resume→Shutdown/Sleep с обрезкой по дню, `activity` с клипом,
-  `sessions` дня); `formatDuration`, `formatDailyReport` — русский текстовый отчёт.
+- `DailyReport` — `buildDailyReport(storage, localDate, fromUtc, toUtc, now, hourSlots = {})` →
+  `DailyReport` (`date`, `totalOn` из сессий Boot/Resume→Shutdown/Sleep с обрезкой по дню,
+  `activity` с клипом, `hours` — по `HourSlot` с `totalActive > 0`, `sessions` дня);
+  `formatDuration`, `formatDailyReport` — русский текстовый отчёт с секцией «По часам:» (топ-3).
+  Локальные границы дня/часов считает `LocalTime` (`infrastructure`) и передаёт в application.
 - Тесты — `tests/ApplicationTests`-набор (`application_tests`, gmock): моки интерфейсов domain
   в `tests/DomainMocks.h` (без `final`, т.к. `NiceMock`/`StrictMock` наследуются от мока).
 

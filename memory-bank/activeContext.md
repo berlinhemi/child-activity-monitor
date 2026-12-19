@@ -3,12 +3,18 @@
 ## Текущий фокус
 - Этап 5 завершён: composition root в `src/main.cpp` (`--data-dir`, `--report [дата]`, `--help`,
   фоновый цикл `MonitorService::run` с Ctrl+C → `flush`) и консольный текстовый отчёт за
-  локальный день (`DailyReport` + `LocalTime`); 42 теста проходят в Debug и Release.
+  локальный день (`DailyReport` + `LocalTime`) с почасовой разбивкой (топ-3 приложений на час,
+  пустые часы пропускаются); 45 тестов проходят в Debug и Release.
 - Telegram-бот отложен: у пользователя пока нет сервера. Следующие шаги — durability открытого
   интервала (checkpoint/скрытое окно на shutdown), ретеншн/компакция JSONL, при необходимости —
-  расширение отчёта (периоды включения, диаграмма по часам).
+  расширение отчёта (периоды включения, отчёт за диапазон дат).
 
 ## Недавние изменения
+- Почасовой отчёт: `HourSlot`/`HourActivity`/`DailyReport::hours`; `buildDailyReport(...,
+  hourSlots = {})` суммирует интервалы по слотам часов (клип, деление интервала на границе часа);
+  `formatDailyReport` выводит секцию «По часам:» (топ-3, `; `-разделитель);
+  `LocalTime::localDayHours(date)` даёт 24 локальных часа (23/25 в дни DST); `main.cpp` передаёт
+  слоты в `buildDailyReport`; тесты 45/45 (Debug/Release); live-проверка на демо и реальных данных.
 - Этап 5:
   - `DailyReport.{h,cpp}` (application): `buildDailyReport(storage, localDate, fromUtc, toUtc, now)`
     — интервалы из UTC-файлов, покрывающих локальный день (в т.ч. предыдущая дата для

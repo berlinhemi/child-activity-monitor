@@ -7,6 +7,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "DailyReport.h"
 #include "JsonlStorage.h"
@@ -132,8 +133,12 @@ int runReport(childmonitor::domain::IStorage& storage,
     const auto now = std::chrono::system_clock::now();
     const auto localDate = requestedDate ? *requestedDate : infrastructure::localDateOf(now);
     const auto range = infrastructure::localDayRange(localDate);
-    const auto report =
-        application::buildDailyReport(storage, localDate, range.startUtc, range.endUtc, now);
+    std::vector<application::HourSlot> hourSlots;
+    for (const auto& hour : infrastructure::localDayHours(localDate)) {
+        hourSlots.push_back(application::HourSlot{hour.startUtc, hour.endUtc});
+    }
+    const auto report = application::buildDailyReport(storage, localDate, range.startUtc,
+                                                      range.endUtc, now, hourSlots);
     std::cout << application::formatDailyReport(report, infrastructure::formatLocalClock);
     return 0;
 }

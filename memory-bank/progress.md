@@ -69,6 +69,19 @@
     (Debug/Release — 42/42 passed, сборка без предупреждений);
   - live-проверка: `--help` и `--report 2026-12-19` на тестовых JSONL (Debug и Release) —
     отчёт корректен (UTC+3, клип интервалов, сессии, «Компьютер включён: 5 ч»).
+- Почасовой отчёт (доработка этапа 5):
+  - `DailyReport`: `HourSlot` (UTC-границы локального часа), `HourActivity` (час + `ActivitySummary`),
+    поле `DailyReport::hours` — только часы с `totalActive > 0`, по порядку; в
+    `buildDailyReport(..., now, hourSlots = {})` для каждого слота `summarizeActivity(intervals,
+    slot.startUtc, slot.endUtc)` (интервал через границу часа делится между часами);
+  - `formatDailyReport`: секция «По часам:» между списком приложений и «Сессии:» —
+    `HH:00  app — время; app — время; app — время` (топ-3 на час; если `hours` пуст — секции нет);
+  - `LocalTime::localDayHours(date)` — границы локальных часов дня через `mktime`
+    (24 слота; 23/25 на днях DST, схлопнутые часы объединяются), `main.cpp` передаёт слоты в отчёт;
+  - тесты: `BuildsHourlyBreakdownSkippingEmptyHours`, `RendersHourlyTopThreeOnly`,
+    `LocalTimeTest.DayHoursCoverTheDayContiguously` — итого 45 тестов (Debug/Release — 45/45);
+  - live: демо-каталог (пустой час пропущен, 4 приложения в часе → топ-3, интервал через
+    границу часа) и реальный отчёт за 2026-12-19 из `%APPDATA%` — ок.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -81,13 +94,14 @@
 - [x] Подсистема: Release — без окна (Windows subsystem), Debug — консоль с выводом отладки.
 - [x] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
 - [x] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
-- [x] Текстовый отчёт за день в консоли (`--report [дата]`, `DailyReport`, `LocalTime`).
+- [x] Текстовый отчёт за день в консоли (`--report [дата]`, `DailyReport`, `LocalTime`),
+  включая почасовую разбивку (топ-3 приложений на час, пустые часы пропускаются).
 - [ ] Telegram-бот (tgbot-cpp) для отчётов — отложен: пока нет сервера.
 - [x] Логика в `application/`: цикл мониторинга (`MonitorService`, `ActivityTracker`), синхронизация
   сессий (`SessionSynchronizer`), агрегация статистики (`ActivityStatistics`).
 - [x] Composition root в `main()`: `--data-dir`/`--report`/`--help`, фоновый цикл `MonitorService::run`,
   Ctrl+C → `stop` + `flush`; каталог по умолчанию `%APPDATA%\child-activity-monitor`.
-- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 42 теста
+- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 45 тестов
   (`JsonlStorage`, `application`, `LocalTime`).
 - [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
 

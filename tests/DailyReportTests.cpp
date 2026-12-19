@@ -17,6 +17,7 @@ using ::testing::Return;
 
 const ProcessInfo kNotepad{42, "notepad.exe", "Untitled - Notepad"};
 const ProcessInfo kBrowser{77, "chrome.exe", "Example - Chrome"};
+const ProcessInfo kFirefox{91, "firefox.exe", "Mozilla Firefox"};
 
 const std::chrono::year_month_day kLocalDate =
     std::chrono::year{2026} / std::chrono::month{12} / std::chrono::day{19};
@@ -136,6 +137,47 @@ TEST_F(DailyReportTest, EmptyStorageGivesZeroReport) {
     EXPECT_TRUE(report.sessions.empty());
 }
 
+TEST_F(DailyReportTest, BuildsHourlyBreakdownSkippingEmptyHours) {
+    const auto from = utcTime(2026, 12, 18, 21, 0);
+    const auto to = utcTime(2026, 12, 19, 21, 0);
+    const std::vector<HourSlot> slots = {
+        {utcTime(2026, 12, 19, 9, 0), utcTime(2026, 12, 19, 10, 0)},
+        {utcTime(2026, 12, 19, 10, 0), utcTime(2026, 12, 19, 11, 0)},
+        {utcTime(2026, 12, 19, 11, 0), utcTime(2026, 12, 19, 12, 0)},
+        {utcTime(2026, 12, 19, 12, 0), utcTime(2026, 12, 19, 13, 0)},
+    };
+
+    EXPECT_CALL(storage_, loadActivityIntervals(kUtcDay18))
+        .WillOnce(Return(std::vector<ActivityInterval>{}));
+    EXPECT_CALL(storage_, loadActivityIntervals(kLocalDate))
+        .WillOnce(Return(std::vector<ActivityInterval>{
+            {utcTime(2026, 12, 19, 9, 40), utcTime(2026, 12, 19, 10, 20), kNotepad},
+            {utcTime(2026, 12, 19, 9, 50), utcTime(2026, 12, 19, 10, 0), kBrowser},
+            {utcTime(2026, 12, 19, 10, 30), utcTime(2026, 12, 19, 10, 50), kFirefox},
+            {utcTime(2026, 12, 19, 12, 0), utcTime(2026, 12, 19, 12, 10), kFirefox},
+        }));
+    EXPECT_CALL(storage_, loadSessions()).WillOnce(Return(std::vector<Session>{}));
+
+    const DailyReport report = buildDailyReport(storage_, kLocalDate, from, to, to, slots);
+
+    // Hour 11:00 has no activity and is omitted; the 09:40-10:20 interval is split at 10:00.
+    ASSERT_EQ(report.hours.size(), 3u);
+    EXPECT_EQ(report.hours[0],
+              (HourActivity{utcTime(2026, 12, 19, 9, 0),
+                            ActivitySummary{std::chrono::minutes{30},
+                                            {{"notepad.exe", std::chrono::minutes{20}},
+                                             {"chrome.exe", std::chrono::minutes{10}}}}}));
+    EXPECT_EQ(report.hours[1],
+              (HourActivity{utcTime(2026, 12, 19, 10, 0),
+                            ActivitySummary{std::chrono::minutes{40},
+                                            {{"firefox.exe", std::chrono::minutes{20}},
+                                             {"notepad.exe", std::chrono::minutes{20}}}}}));
+    EXPECT_EQ(report.hours[2],
+              (HourActivity{utcTime(2026, 12, 19, 12, 0),
+                            ActivitySummary{std::chrono::minutes{10},
+                                            {{"firefox.exe", std::chrono::minutes{10}}}}}));
+}
+
 TEST(DailyReportFormatTest, FormatsDurations) {
     using std::chrono::seconds;
     EXPECT_EQ(formatDuration(seconds{0}), "0 мин");
@@ -182,6 +224,36 @@ TEST(DailyReportFormatTest, RendersEmptyReportWithPlaceholders) {
               "Компьютер включён: 0 мин\n"
               "Активное время: 0 мин\n"
               "  (нет данных)\n"
+              "Сессии:\n"
+              "  (нет событий)\n");
+}
+
+TEST(DailyReportFormatTest, RendersHourlyTopThreeOnly) {
+    DailyReport report;
+    report.date = kLocalDate;
+    report.hours = {
+        {utcAt(9, 0),
+         ActivitySummary{std::chrono::minutes{60},
+                         {{"alpha.exe", std::chrono::minutes{30}},
+                          {"beta.exe", std::chrono::minutes{15}},
+                          {"gamma.exe", std::chrono::minutes{10}},
+                          {"delta.exe", std::chrono::minutes{5}}}}},
+        {utcAt(11, 0),
+         ActivitySummary{std::chrono::minutes{10}, {{"firefox.exe", std::chrono::minutes{10}}}}},
+    };
+
+    const auto formatClock = [](std::chrono::system_clock::time_point tp) {
+        return tp == utcAt(9, 0) ? std::string{"09:00"} : std::string{"11:00"};
+    };
+
+    EXPECT_EQ(formatDailyReport(report, formatClock),
+              "Отчёт за 2026-12-19\n"
+              "Компьютер включён: 0 мин\n"
+              "Активное время: 0 мин\n"
+              "  (нет данных)\n"
+              "По часам:\n"
+              "  09:00  alpha.exe — 30 мин; beta.exe — 15 мин; gamma.exe — 10 мин\n"
+              "  11:00  firefox.exe — 10 мин\n"
               "Сессии:\n"
               "  (нет событий)\n");
 }

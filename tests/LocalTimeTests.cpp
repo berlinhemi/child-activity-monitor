@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <string>
 
 #include "LocalTime.h"
 
@@ -38,6 +39,25 @@ TEST(LocalTimeTest, FormatsClockWithLeadingZeros) {
 
     EXPECT_EQ(formatLocalClock(range.startUtc + hours{7} + minutes{5}), "07:05");
     EXPECT_EQ(formatLocalClock(range.startUtc + hours{23} + minutes{59}), "23:59");
+}
+
+TEST(LocalTimeTest, DayHoursCoverTheDayContiguously) {
+    const LocalDayRange day = localDayRange(kDate);
+    const auto hours = localDayHours(kDate);
+
+    ASSERT_GE(hours.size(), 23u);
+    ASSERT_LE(hours.size(), 25u);
+    EXPECT_EQ(hours.front().startUtc, day.startUtc);
+    EXPECT_EQ(hours.back().endUtc, day.endUtc);
+    for (std::size_t i = 0; i < hours.size(); ++i) {
+        EXPECT_LT(hours[i].startUtc, hours[i].endUtc);
+        if (i + 1 < hours.size()) {
+            EXPECT_EQ(hours[i].endUtc, hours[i + 1].startUtc);
+        }
+        const std::string label = formatLocalClock(hours[i].startUtc);
+        ASSERT_EQ(label.size(), 5u);
+        EXPECT_EQ(label.substr(3), "00");
+    }
 }
 
 } // namespace

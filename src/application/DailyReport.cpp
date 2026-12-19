@@ -84,7 +84,8 @@ std::chrono::seconds totalOnTime(const std::vector<domain::Session>& sortedSessi
 
 DailyReport buildDailyReport(domain::IStorage& storage,
                              std::chrono::year_month_day localDate, TimePoint fromUtc,
-                             TimePoint toUtc, TimePoint now) {
+                             TimePoint toUtc, TimePoint now,
+                             const std::vector<HourSlot>& hourSlots) {
     DailyReport report;
     report.date = localDate;
     if (toUtc <= fromUtc) {
@@ -110,6 +111,16 @@ DailyReport buildDailyReport(domain::IStorage& storage,
         intervals.insert(intervals.end(), loaded.begin(), loaded.end());
     }
     report.activity = summarizeActivity(intervals, fromUtc, toUtc);
+
+    for (const auto& slot : hourSlots) {
+        if (slot.endUtc <= slot.startUtc) {
+            continue;
+        }
+        ActivitySummary hourSummary = summarizeActivity(intervals, slot.startUtc, slot.endUtc);
+        if (hourSummary.totalActive > std::chrono::seconds::zero()) {
+            report.hours.push_back(HourActivity{slot.startUtc, std::move(hourSummary)});
+        }
+    }
 
     std::vector<domain::Session> sessions = storage.loadSessions();
     std::stable_sort(sessions.begin(), sessions.end(),
@@ -167,6 +178,19 @@ std::string formatDailyReport(
     } else {
         for (const auto& usage : report.activity.processes) {
             text += "  " + usage.exeName + " — " + formatDuration(usage.total) + "\n";
+        }
+    }
+    if (!report.hours.empty()) {
+        text += "По часам:\n";
+        for (const auto& hour : report.hours) {
+            text += "  " + formatClock(hour.hourStartUtc);
+            const std::size_t shown = std::min<std::size_t>(3, hour.activity.processes.size());
+            for (std::size_t i = 0; i < shown; ++i) {
+                const auto& usage = hour.activity.processes[i];
+                text += (i == 0 ? "  " : "; ");
+                text += usage.exeName + " — " + formatDuration(usage.total);
+            }
+            text += "\n";
         }
     }
     text += "Сессии:\n";
