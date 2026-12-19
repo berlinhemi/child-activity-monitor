@@ -21,12 +21,10 @@ Windows-приложение (x64), которое в фоне отслежив�
 
 ## Статус проекта
 
-В разработке. Реализованы этап 1 (каркас сборки и слой `domain`: `CMakeLists.txt`, структуры
-`ProcessInfo`, `ActivityInterval`, `Session`, интерфейсы `IProcessMonitor`, `IInputMonitor`,
-`ISessionProvider`, `IStorage`) и этап 2 — WinAPI-адаптеры в `src/infrastructure/`:
-`WinProcessMonitor` (активный процесс и заголовок окна), `WinInputMonitor` (простой ввода
-через `GetLastInputInfo`), `WinSessionProvider` (boot/shutdown/sleep/resume из системного
-журнала событий Windows). Логика в `application/`, JSONL-хранилище и Telegram-бот впереди.
+В разработке. Реализованы этап 1 (каркас сборки и слой `domain`), этап 2 — WinAPI-адаптеры
+в `src/infrastructure/` (`WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`) и этап 3 —
+JSONL-хранилище `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, ISO-8601 UTC, append)
+с тестами на GoogleTest v1.18.0. Впереди — логика в `src/application/` и Telegram-бот.
 
 ## Сборка
 
@@ -39,6 +37,15 @@ cmake --build build --config Release
 ```
 
 Сборка `Debug` — консольное приложение, `Release` — без окна (подсистема Windows).
+
+Зависимости (`nlohmann/json` v3.12.0, `googletest` v1.18.0) скачиваются CMake FetchContent
+при конфигурации (пин на теги релизов). Тесты (GoogleTest, CTest):
+
+```powershell
+ctest --test-dir build -C Debug --output-on-failure
+```
+
+Отключить сборку тестов можно ключом `-DBUILD_TESTING=OFF`.
 
 ## Режим работы
 

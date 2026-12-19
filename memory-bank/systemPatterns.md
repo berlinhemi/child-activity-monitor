@@ -56,11 +56,19 @@
 ## Хранение данных (JSONL)
 - БД не используется; всё хранение — JSONL-файлы (JSON Lines, один JSON-объект
   в строке) за интерфейсом `IStorage`.
-- Каталог данных: `%APPDATA%\child-activity-monitor\` (уточняемо).
+- Каталог данных: `%APPDATA%\child-activity-monitor\` (уточняемо); в `JsonlStorage`
+  передаётся конструктором (создаётся при отсутствии).
 - Файлы:
-  - `activity-YYYY-MM-DD.jsonl` — записи активности/интервалы за день;
+  - `activity-YYYY-MM-DD.jsonl` — интервалы активности за день (UTC-дата `start`);
   - `sessions.jsonl` — события сессий (boot/shutdown/sleep/resume).
-- Атомарная запись: пишем во временный файл, затем заменяем целевой через
-  `MoveFileEx(..., MOVEFILE_REPLACE_EXISTING)`.
+- Формат строк (`JsonlStorage`):
+  - интервал: `{"start":"2026-12-19T10:00:00.000Z","end":"...","pid":1234,"exeName":"...","windowTitle":"..."}`;
+  - сессия: `{"timestamp":"2026-12-19T08:00:00.125Z","event":"Boot"}` (`Boot|Shutdown|Sleep|Resume`).
+- Время — ISO-8601 UTC строка `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+- Запись — **append** целой строкой (решение пользователя); читатель пропускает пустые,
+  битые и неполные строки (оборванный хвост при аварии), невалидный UTF-8 в `dump`
+  заменяется. Атомарная замена (temp + `MoveFileEx(..., MOVEFILE_REPLACE_EXISTING)`)
+  остаётся правилом для полной перезаписи файлов (ретеншн/компакция — TBD).
 - Ретеншн: старые дневные файлы удаляются по политике (TBD).
-- Реализация: `JsonlStorage : IStorage` в слое infrastructure.
+- Реализация: `JsonlStorage : IStorage` в слое infrastructure; тесты — `tests/JsonlStorageTests.cpp`
+  (GoogleTest, `BUILD_TESTING`, CTest).

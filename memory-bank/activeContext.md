@@ -1,12 +1,30 @@
 # Active Context
 
 ## Текущий фокус
-- Этап 2 завершён: WinAPI-адаптеры в `src/infrastructure/` (`WinProcessMonitor`,
-  `WinInputMonitor`, `WinSessionProvider`), цель `infrastructure` в CMake, Debug/Release
-  собираются без предупреждений, live-проверка Debug пройдена.
-- Следующий этап — `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, атомарная запись).
+- Этап 3 завершён: `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, append, ISO-8601 UTC),
+  подключён GoogleTest v1.18.0 через FetchContent, 7 тестов проходят в Debug и Release.
+- Следующий этап — `src/application/`: цикл мониторинга (сбор активного процесса и простоя в
+  `ActivityInterval`), синхронизация сессий в `IStorage`, агрегация статистики; тесты с моками
+  интерфейсов domain (gmock уже доступен через googletest).
 
 ## Недавние изменения
+- Добавлены `src/infrastructure/JsonlStorage.{h,cpp}` (`JsonlStorage final : domain::IStorage`):
+  конструктор принимает каталог данных (создаёт его), `appendActivityInterval` пишет в
+  `activity-YYYY-MM-DD.jsonl` по UTC-дате `start`, `appendSession` — в `sessions.jsonl`;
+  формат времени — ISO-8601 UTC строка `YYYY-MM-DDTHH:MM:SS.mmmZ` (миллисекунды);
+  запись — append одной полной строкой; чтение пропускает пустые/битые/неполные строки и
+  строки с неизвестными полями/датами; время форматируется/парсится вручную (без `sscanf`).
+- Решение по записи: для JSONL выбран **append** (по решению пользователя), устойчивость к
+  оборванной последней строке обеспечивается читателем; атомарная замена temp+replace из
+  `.clinerules/architecture.md` остаётся для полной перезаписи (ретeншн/компакция, TBD).
+- Тесты: `tests/CMakeLists.txt` + `tests/JsonlStorageTests.cpp` (GoogleTest v1.18.0 через
+  FetchContent с `GIT_TAG`, `gtest_force_shared_crt ON`, `gtest_discover_tests`, запуск через
+  `ctest --test-dir build -C Debug`); 7 тестов, все проходят в Debug и Release.
+- `CMakeLists.txt`: `include(FetchContent)` + `nlohmann_json` (`GIT_TAG v3.12.0`, `GIT_SHALLOW TRUE`),
+  `infrastructure` линкуется с `nlohmann_json::nlohmann_json` (PRIVATE); добавлен `include(CTest)`
+  и блок `if(BUILD_TESTING)` с googletest (`GIT_TAG v1.18.0`) и `add_subdirectory(tests)`.
+- Решение по зависимостям для тестов: GoogleTest подключается через FetchContent (пин на тег),
+  а не git submodule — единообразно с правилом проекта про FetchContent и теги релизов.
 - Добавлены `src/infrastructure/WinProcessMonitor.{h,cpp}` (foreground window → PID →
   `QueryFullProcessImageNameW` + `GetWindowTextW`, wide → UTF-8),
   `WinInputMonitor.{h,cpp}` (`GetLastInputInfo` + `GetTickCount`, 0 при ошибке),
@@ -43,11 +61,13 @@
   `docs: add empty TODO list`, `Initial commit`.
 
 ## Следующие шаги
-1. `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0 через FetchContent с пином на тег, атомарная запись).
-2. `src/application/`: цикл мониторинга, агрегация статистики, разбор команд; тесты с моками.
-3. Telegram-бот (tgbot-cpp v1.14, пин на тег; требует системных Boost/libcurl/OpenSSL —
+1. `src/application/`: цикл мониторинга (активный процесс + простой → `ActivityInterval`,
+   игнор простоя дольше порога), синхронизация сессий (`ISessionProvider` → `IStorage`, дедуп),
+   агрегация статистики по дням/интервалам; тесты с моками интерфейсов domain на gmock.
+2. Telegram-бот (tgbot-cpp v1.14, пин на тег; требует системных Boost/libcurl/OpenSSL —
    см. `techContext.md`, не чистый FetchContent), reports.
-4. Composition root в `src/main.cpp` и реальный фоновый цикл.
+3. Composition root в `src/main.cpp` (каталог данных `%APPDATA%\child-activity-monitor\`)
+   и реальный фоновый цикл.
 
 ## Активные решения / ограничения
 - Строго следовать `.clinerules/architecture.md`: `domain/` не зависит от

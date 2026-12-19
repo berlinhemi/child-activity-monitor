@@ -23,9 +23,13 @@
   ветку `main`/`master`: без пина сборка может сломаться при обновлении зависимостей.
 - Запланированные зависимости (закреплённые версии):
   - `nlohmann/json` — тег **`v3.12.0`**, репозиторий `https://github.com/nlohmann/json`
-    (header-only; этап 3, `JsonlStorage`). `GIT_TAG v3.12.0`.
+    (header-only; подключён через `FetchContent` в `CMakeLists.txt`, линкуется в
+    `infrastructure` как `nlohmann_json::nlohmann_json`).
   - `tgbot-cpp` — тег **`v1.14`**, репозиторий `https://github.com/reo7sp/tgbot-cpp`
     (этап 5, Telegram-бот). `GIT_TAG v1.14`.
+  - `googletest` — тег **`v1.18.0`**, репозиторий `https://github.com/google/googletest`
+    (только при `BUILD_TESTING`, FetchContent с `GIT_SHALLOW TRUE`,
+    `gtest_force_shared_crt ON` для MSVC; подключён, используется в `tests/`).
 - Правило: в `CMakeLists.txt` для `FetchContent_Declare` всегда указывается `GIT_TAG <тег>`
   (никаких плавающих ссылок); при обновлении версии тег меняется синхронно в `CMakeLists.txt`
   и в этом файле.
@@ -75,11 +79,14 @@
   - `cmake -S . -B build -A x64`
   - `cmake --build build --config Debug` → `build\Debug\child-activity-monitor.exe` (консоль)
   - `cmake --build build --config Release` → `build\Release\child-activity-monitor.exe` (без окна)
+  - тесты: `ctest --test-dir build -C Debug --output-on-failure` (и `-C Release`);
+    путь к `ctest.exe` — рядом с `cmake.exe` в VS 18 Insiders.
 
 ## Текущее состояние репозитория
-- Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `src/main.cpp`, `.clinerules/*`,
-  `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса), `src/application/.gitkeep`,
-  `src/infrastructure/*` (WinAPI-адаптеры). Весь исходный код — под `src/`.
+- Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `tests/` (`CMakeLists.txt`,
+  `JsonlStorageTests.cpp`), `src/main.cpp`, `.clinerules/*`, `memory-bank/*`,
+  `src/domain/*` (3 структуры + 4 интерфейса), `src/application/.gitkeep`,
+  `src/infrastructure/*` (WinAPI-адаптеры + `JsonlStorage`). Весь исходный код — под `src/`.
 
 ## Инфраструктурные адаптеры (этап 2)
 - Цель CMake `infrastructure` (STATIC, `/W4 /permissive-`, `WIN32_LEAN_AND_MEAN`, `NOMINMAX`),

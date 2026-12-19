@@ -18,6 +18,19 @@
   - Debug-сборка дополнена smoke-выводом `main.cpp`; проверено live: активный процесс VSCode,
     простой 0 с, 508 событий сессий, последний Boot совпал с журналом (Kernel-General 12);
   - сборка Debug и Release проходит без предупреждений.
+- Этап 3 (JSONL-хранилище + тесты):
+  - `src/infrastructure/JsonlStorage.{h,cpp}` — `JsonlStorage : IStorage` на `nlohmann/json` v3.12.0:
+    файлы `activity-YYYY-MM-DD.jsonl` (UTC-дата начала интервала) и `sessions.jsonl`;
+    timestamp — ISO-8601 UTC строка `YYYY-MM-DDTHH:MM:SS.mmmZ`; запись — append (одна строка =
+    один полный JSON-объект + `\n`); чтение устойчиво к пустым/битым/неполным строкам
+    (пропуск), к невалидному UTF-8 в `dump` применяется replace; каталог данных создаётся
+    в конструкторе;
+  - тесты: GoogleTest v1.18.0 через FetchContent (пин на тег, `gtest_force_shared_crt ON`),
+    `tests/CMakeLists.txt` (`gtest_discover_tests`) + `tests/JsonlStorageTests.cpp` — 7 кейсов
+    (round-trip интервалов и сессий, дневной файл по UTC-дате старта, UTF-8 title, битые строки,
+    отсутствующие файлы, дозапись в существующий файл); Debug и Release — 7/7 passed, без предупреждений;
+  - `CMakeLists.txt`: `include(FetchContent)` + `nlohmann_json` (GIT_TAG v3.12.0) → линк
+    `nlohmann_json::nlohmann_json` в `infrastructure`; `include(CTest)` + `BUILD_TESTING` + googletest.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -29,11 +42,12 @@
 - [x] Интерфейсы `IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`.
 - [x] Подсистема: Release — без окна (Windows subsystem), Debug — консоль с выводом отладки.
 - [x] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
-- [ ] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
+- [x] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
 - [ ] Telegram-бот (tgbot-cpp) для отчётов.
 - [ ] Оркестрация в `application/` (сбор, персистентность, отчётность).
 - [ ] Composition root в `main()`: связывание реализаций.
-- [ ] Тесты.
+- [x] Инфраструктура тестов: GoogleTest v1.18.0 (FetchContent), CTest; покрыт `JsonlStorage`.
+- [ ] Тесты для `application/` (с моками интерфейсов domain).
 
 ## Известные проблемы / заметки
 - Windows-only проект: в Linux-окружении сборка и запуск невозможны.
