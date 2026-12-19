@@ -84,9 +84,12 @@
 
 ## Текущее состояние репозитория
 - Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `tests/` (`CMakeLists.txt`,
-  `JsonlStorageTests.cpp`), `src/main.cpp`, `.clinerules/*`, `memory-bank/*`,
-  `src/domain/*` (3 структуры + 4 интерфейса), `src/application/.gitkeep`,
-  `src/infrastructure/*` (WinAPI-адаптеры + `JsonlStorage`). Весь исходный код — под `src/`.
+  `JsonlStorageTests.cpp`, `DomainMocks.h`, `TestSupport.h`, `ActivityTrackerTests.cpp`,
+  `SessionSynchronizerTests.cpp`, `ActivityStatisticsTests.cpp`, `MonitorServiceTests.cpp`),
+  `src/main.cpp`, `.clinerules/*`, `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса),
+  `src/application/*` (`ActivityTracker`, `SessionSynchronizer`, `ActivityStatistics`,
+  `MonitorService`, `MonitorConfig`), `src/infrastructure/*` (WinAPI-адаптеры + `JsonlStorage`).
+  Весь исходный код — под `src/`.
 
 ## Инфраструктурные адаптеры (этап 2)
 - Цель CMake `infrastructure` (STATIC, `/W4 /permissive-`, `WIN32_LEAN_AND_MEAN`, `NOMINMAX`),

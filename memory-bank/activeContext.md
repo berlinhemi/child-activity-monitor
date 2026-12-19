@@ -1,13 +1,29 @@
 # Active Context
 
 ## Текущий фокус
-- Этап 3 завершён: `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, append, ISO-8601 UTC),
-  подключён GoogleTest v1.18.0 через FetchContent, 7 тестов проходят в Debug и Release.
-- Следующий этап — `src/application/`: цикл мониторинга (сбор активного процесса и простоя в
-  `ActivityInterval`), синхронизация сессий в `IStorage`, агрегация статистики; тесты с моками
-  интерфейсов domain (gmock уже доступен через googletest).
+- Этап 4 завершён: логика в `src/application/` (`ActivityTracker`, `SessionSynchronizer`,
+  `ActivityStatistics`, `MonitorService`, `MonitorConfig`), цель CMake `application` зависит
+  только от `domain`; 24 теста на gmock (всего 31 с JsonlStorage) проходят в Debug и Release.
+- Следующий этап — composition root в `src/main.cpp`: связать WinAPI-адаптеры, `JsonlStorage`
+  и `MonitorService::run(stop)` (фоновый цикл), каталог данных `%APPDATA%\child-activity-monitor\`,
+  затем Telegram-бот и разбор команд/формат отчётов.
 
 ## Недавние изменения
+- Этап 4 — `src/application/`:
+  - `ActivityTracker`: конечный автомат интервалов (продление/смена процесса и заголовка окна,
+    простой ≥ `idleThreshold` закрывает интервал в момент последнего ввода с клампом к старту,
+    нет foreground-окна → закрытие, `flush()`; нулевые интервалы не сохраняются);
+  - `SessionSynchronizer`: дедуп-синк `ISessionProvider → IStorage` по `(timestamp, event)`;
+  - `ActivityStatistics`: `summarizeActivity(intervals[, from, to))` — `totalActive` и
+    `processes` по `exeName` (desc по времени, tie → имя asc), клип к диапазону;
+  - `MonitorService`: `tick()` / `run(const std::atomic<bool>& stop)` / `syncSessions()`,
+    инъекция `Clock` и `Sleeper` (по умолчанию `system_clock::now` / `sleep_for`) для тестов;
+  - тесты: `tests/DomainMocks.h` (gmock-моки без `final`, т.к. `NiceMock`/`StrictMock` наследуются),
+    `tests/TestSupport.h` (`utcAt`), `ActivityTrackerTests`, `SessionSynchronizerTests`,
+    `ActivityStatisticsTests`, `MonitorServiceTests`; цель `application_tests` (`GTest::gmock_main`);
+  - `CMakeLists.txt`: цель `application` (STATIC, `/W4 /permissive-`, линк `domain`);
+    `src/application/.gitkeep` удалён; Debug/Release — 31/31 тестов, без предупреждений.
+- Разбор команд отложен до этапа Telegram-бота (команды/формат отчётов — открытый вопрос).
 - Добавлены `src/infrastructure/JsonlStorage.{h,cpp}` (`JsonlStorage final : domain::IStorage`):
   конструктор принимает каталог данных (создаёт его), `appendActivityInterval` пишет в
   `activity-YYYY-MM-DD.jsonl` по UTC-дате `start`, `appendSession` — в `sessions.jsonl`;
@@ -63,13 +79,13 @@
   `docs: add empty TODO list`, `Initial commit`.
 
 ## Следующие шаги
-1. `src/application/`: цикл мониторинга (активный процесс + простой → `ActivityInterval`,
-   игнор простоя дольше порога), синхронизация сессий (`ISessionProvider` → `IStorage`, дедуп),
-   агрегация статистики по дням/интервалам; тесты с моками интерфейсов domain на gmock.
+1. Composition root в `src/main.cpp`: `JsonlStorage` с каталогом
+   `%APPDATA%\child-activity-monitor\`, WinAPI-адаптеры, `MonitorService` с реальными
+   clock/sleeper, обработка остановки (Ctrl+C / флаг) и `run(stop)`; линк exe с `application`.
 2. Telegram-бот (tgbot-cpp v1.14, пин на тег; требует системных Boost/libcurl/OpenSSL —
-   см. `techContext.md`, не чистый FetchContent), reports.
-3. Composition root в `src/main.cpp` (каталог данных `%APPDATA%\child-activity-monitor\`)
-   и реальный фоновый цикл.
+   см. `techContext.md`, не чистый FetchContent), разбор команд и форматирование отчётов
+   (`ActivityStatistics` + `IStorage::loadActivityIntervals`).
+3. Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.
 
 ## Активные решения / ограничения
 - Строго следовать `.clinerules/architecture.md`: `domain/` не зависит от

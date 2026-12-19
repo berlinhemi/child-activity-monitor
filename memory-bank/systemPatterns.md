@@ -21,6 +21,22 @@
 - `application/` — ядро; логику нельзя размазывать по infrastructure.
 - `infrastructure/` — изолированные адаптеры: при отладке подменяются на моки.
 
+## Слой application (состав)
+- `ActivityTracker` — автомат `ActivityInterval`: сэмплы `IProcessMonitor` + `IInputMonitor`;
+  интервал продлевается при том же `ProcessInfo`, закрывается при смене процесса/заголовка
+  (новый начинается в тот же момент), при простое ≥ `idleThreshold` (конец — момент последнего
+  ввода, с клампом к старту), при отсутствии foreground-окна и по `flush()`; нулевые не пишутся.
+- `SessionSynchronizer` — идемпотентный перенос `ISessionProvider → IStorage` по ключу
+  `(timestamp, event)`.
+- `ActivityStatistics` — `summarizeActivity(intervals[, from, to))` → `ActivitySummary`
+  (`totalActive`, `processes` по `exeName`: время desc, имя asc; клип к диапазону).
+- `MonitorService` — цикл: `tick()` (синк сессий, когда `sessionSyncInterval` истёк, затем сэмпл),
+  `run(stop)` (цикл + `flush()` при остановке), `syncSessions()`. `Clock`/`Sleeper` — `std::function`
+  с дефолтами (`system_clock::now` / `sleep_for`), инъекция для тестов без реального сна.
+- `MonitorConfig` — `sampleInterval` (5 с), `idleThreshold` (60 с), `sessionSyncInterval` (300 с).
+- Тесты — `tests/ApplicationTests`-набор (`application_tests`, gmock): моки интерфейсов domain
+  в `tests/DomainMocks.h` (без `final`, т.к. `NiceMock`/`StrictMock` наследуются от мока).
+
 ## Ключевые интерфейсы (сигнатуры менять нельзя без согласования)
 - `IProcessMonitor` — активный `ProcessInfo` (pid, exeName, windowTitle).
 - `IInputMonitor` — секунды с последнего ввода (`GetLastInputInfo`).

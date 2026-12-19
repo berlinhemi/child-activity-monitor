@@ -31,6 +31,24 @@
     отсутствующие файлы, дозапись в существующий файл); Debug и Release — 7/7 passed, без предупреждений;
   - `CMakeLists.txt`: `include(FetchContent)` + `nlohmann_json` (GIT_TAG v3.12.0) → линк
     `nlohmann_json::nlohmann_json` в `infrastructure`; `include(CTest)` + `BUILD_TESTING` + googletest.
+- Этап 4 (логика в `src/application/`, зависит только от `domain`):
+  - цель CMake `application` (STATIC, линк `domain`); `.gitkeep` удалён;
+  - `MonitorConfig.h` — `sampleInterval` (5 с), `idleThreshold` (60 с), `sessionSyncInterval` (300 с);
+  - `ActivityTracker` — сэмплы `IProcessMonitor`/`IInputMonitor` → `ActivityInterval`: продление
+    при том же процессе/окне, новый интервал при смене процесса или заголовка окна (граница
+    в момент сэмпла), закрытие при простое ≥ порога (конец = момент последнего ввода, не
+    раньше старта), при отсутствии foreground-окна и по `flush()`; нулевые интервалы не пишутся;
+  - `SessionSynchronizer` — копирует сессии `ISessionProvider → IStorage`, пропуская уже
+    сохранённые (ключ `(timestamp, event)`), возвращает число добавленных;
+  - `ActivityStatistics` — `summarizeActivity(intervals)` и клип к `[from, to)`:
+    `totalActive` + `processes` по `exeName` (сортировка по времени desc, затем имя asc);
+  - `MonitorService` — `tick()` (синк сессий по расписанию + сэмпл), `run(stop)` (цикл с
+    `sampleInterval`, `flush()` при остановке), инъекция `Clock`/`Sleeper` для тестов без сна;
+  - тесты `application_tests` (gmock): моки `tests/DomainMocks.h`, `tests/TestSupport.h`,
+    `ActivityTrackerTests.cpp` (9), `SessionSynchronizerTests.cpp` (5),
+    `ActivityStatisticsTests.cpp` (7), `MonitorServiceTests.cpp` (3); Debug и Release — 31/31 passed
+    (7 JsonlStorage + 24 application), без предупреждений;
+  - разбор команд отложен до этапа Telegram-бота: формат отчётов/команды — открытый вопрос.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -44,10 +62,12 @@
 - [x] WinAPI-адаптеры (активный процесс/окно, `GetLastInputInfo`, события сессий).
 - [x] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
 - [ ] Telegram-бот (tgbot-cpp) для отчётов.
-- [ ] Оркестрация в `application/` (сбор, персистентность, отчётность).
-- [ ] Composition root в `main()`: связывание реализаций.
-- [x] Инфраструктура тестов: GoogleTest v1.18.0 (FetchContent), CTest; покрыт `JsonlStorage`.
-- [ ] Тесты для `application/` (с моками интерфейсов domain).
+- [x] Логика в `application/`: цикл мониторинга (`MonitorService`, `ActivityTracker`), синхронизация
+  сессий (`SessionSynchronizer`), агрегация статистики (`ActivityStatistics`).
+- [ ] Разбор команд и форматирование отчётов (вместе с Telegram-ботом; формат — открытый вопрос).
+- [ ] Composition root в `main()`: связывание реализаций и фоновый цикл `MonitorService::run`.
+- [x] Инфраструктура тестов: GoogleTest v1.18.0 (FetchContent), CTest; покрыты `JsonlStorage` и `application`.
+- [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
 
 ## Известные проблемы / заметки
 - Windows-only проект: в Linux-окружении сборка и запуск невозможны.

@@ -22,9 +22,11 @@ Windows-приложение (x64), которое в фоне отслежив�
 ## Статус проекта
 
 В разработке. Реализованы этап 1 (каркас сборки и слой `domain`), этап 2 — WinAPI-адаптеры
-в `src/infrastructure/` (`WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`) и этап 3 —
+в `src/infrastructure/` (`WinProcessMonitor`, `WinInputMonitor`, `WinSessionProvider`), этап 3 —
 JSONL-хранилище `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, ISO-8601 UTC, append)
-с тестами на GoogleTest v1.18.0. Впереди — логика в `src/application/` и Telegram-бот.
+и этап 4 — логика в `src/application/` (цикл мониторинга `MonitorService`/`ActivityTracker`,
+синхронизация сессий `SessionSynchronizer`, агрегация `ActivityStatistics`) с тестами
+на GoogleTest/gmock v1.18.0 (31 тест). Впереди — связывание в `main()` и Telegram-бот.
 
 ## Сборка
 
