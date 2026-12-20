@@ -155,6 +155,15 @@ int runReport(childmonitor::domain::IStorage& storage,
     return 0;
 }
 
+std::unique_ptr<childmonitor::infrastructure::WinHttpTelegramApi> makeTelegramApi(
+    const childmonitor::infrastructure::TelegramConfig& config) {
+    using namespace childmonitor;
+    if (config.relay) {
+        return std::make_unique<infrastructure::WinHttpTelegramApi>(*config.relay);
+    }
+    return std::make_unique<infrastructure::WinHttpTelegramApi>(config.token);
+}
+
 int runTelegramTest(const std::filesystem::path& dataDir) {
     using namespace childmonitor;
     const std::filesystem::path configPath = dataDir / "telegram.json";
@@ -164,9 +173,9 @@ int runTelegramTest(const std::filesystem::path& dataDir) {
                   << configPath.string() << "\n";
         return 1;
     }
-    infrastructure::WinHttpTelegramApi api(config->token);
-    const bool ok = api.sendMessage(config->allowedChatIds.front(),
-                                    "child-activity-monitor: тестовое сообщение");
+    const auto api = makeTelegramApi(*config);
+    const bool ok = api->sendMessage(config->allowedChatIds.front(),
+                                     "child-activity-monitor: тестовое сообщение");
     std::cout << (ok ? "Telegram: тестовое сообщение отправлено\n"
                      : "Telegram: не удалось отправить тестовое сообщение\n");
     return ok ? 0 : 1;
@@ -186,8 +195,10 @@ int runMonitor(childmonitor::domain::IStorage& storage, const std::filesystem::p
     std::unique_ptr<infrastructure::JsonBotStateStore> botState;
     std::unique_ptr<application::BotService> botService;
     std::thread botThread;
+    const char* botMode = "disabled (no telegram.json)";
     if (const auto config = infrastructure::loadTelegramConfig(dataDir / "telegram.json")) {
-        telegramApi = std::make_unique<infrastructure::WinHttpTelegramApi>(config->token);
+        telegramApi = makeTelegramApi(*config);
+        botMode = config->relay ? "enabled (relay)" : "enabled (direct)";
         botState = std::make_unique<infrastructure::JsonBotStateStore>(dataDir / "bot-state.json");
         botService = std::make_unique<application::BotService>(
             *telegramApi, storage, *botState, localTime, config->allowedChatIds,
@@ -197,8 +208,7 @@ int runMonitor(childmonitor::domain::IStorage& storage, const std::filesystem::p
 #ifdef _DEBUG
     std::cout << "child-activity-monitor: monitoring started\n"
               << "data dir: " << dataDir.string() << "\n"
-              << "telegram bot: " << (botService ? "enabled" : "disabled (no telegram.json)")
-              << "\n"
+              << "telegram bot: " << botMode << "\n"
               << "press Ctrl+C to stop\n";
 #endif
     ::SetConsoleCtrlHandler(onConsoleCtrl, TRUE);

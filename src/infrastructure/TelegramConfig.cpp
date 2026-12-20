@@ -1,5 +1,6 @@
 #include "TelegramConfig.h"
 
+#include <cctype>
 #include <fstream>
 #include <iterator>
 #include <string_view>
@@ -50,6 +51,70 @@ bool addChatId(TelegramConfig& config, const json& value) {
 
 } // namespace
 
+std::optional<RelayEndpoint> parseRelayUrl(const std::string& url) {
+    constexpr std::string_view kScheme = "https://";
+    if (url.size() <= kScheme.size()) {
+        return std::nullopt;
+    }
+    for (std::size_t i = 0; i < kScheme.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(url[i])) != kScheme[i]) {
+            return std::nullopt;
+        }
+    }
+    std::string_view rest(url);
+    rest.remove_prefix(kScheme.size());
+    if (rest.find_first_of("?#") != std::string_view::npos) {
+        return std::nullopt;
+    }
+
+    const std::size_t slash = rest.find('/');
+    const std::string_view authority = rest.substr(0, slash);
+    const std::string_view path =
+        (slash == std::string_view::npos) ? std::string_view{} : rest.substr(slash);
+    if (authority.empty() || authority.find('@') != std::string_view::npos) {
+        return std::nullopt;
+    }
+
+    RelayEndpoint endpoint;
+    std::string_view host = authority;
+    const std::size_t colon = authority.rfind(':');
+    if (colon != std::string_view::npos) {
+        host = authority.substr(0, colon);
+        const std::string_view portText = authority.substr(colon + 1);
+        if (portText.empty() || portText.size() > 5) {
+            return std::nullopt;
+        }
+        int port = 0;
+        for (const char ch : portText) {
+            if (ch < '0' || ch > '9') {
+                return std::nullopt;
+            }
+            port = port * 10 + (ch - '0');
+        }
+        if (port < 1 || port > 65535) {
+            return std::nullopt;
+        }
+        endpoint.port = port;
+    }
+    if (host.empty()) {
+        return std::nullopt;
+    }
+    for (const char ch : host) {
+        const unsigned char code = static_cast<unsigned char>(ch);
+        if (std::isalnum(code) == 0 && ch != '.' && ch != '-' && ch != '_') {
+            return std::nullopt;
+        }
+    }
+    endpoint.host = std::string(host);
+
+    std::string basePath(path);
+    while (!basePath.empty() && basePath.back() == '/') {
+        basePath.pop_back();
+    }
+    endpoint.basePath = std::move(basePath);
+    return endpoint;
+}
+
 std::optional<TelegramConfig> parseTelegramConfig(const std::string& jsonText) {
     const json parsed = json::parse(jsonText, nullptr, /*allow_exceptions=*/false);
     if (parsed.is_discarded() || !parsed.is_object()) {
@@ -57,12 +122,32 @@ std::optional<TelegramConfig> parseTelegramConfig(const std::string& jsonText) {
     }
 
     TelegramConfig config;
-    const auto tokenIt = parsed.find("token");
-    if (tokenIt == parsed.end() || !tokenIt->is_string()) {
-        return std::nullopt;
+    const auto relayIt = parsed.find("relay");
+    if (relayIt != parsed.end()) {
+        if (!relayIt->is_object()) {
+            return std::nullopt;
+        }
+        const auto urlIt = relayIt->find("url");
+        const auto secretIt = relayIt->find("secret");
+        if (urlIt == relayIt->end() || !urlIt->is_string() || secretIt == relayIt->end() ||
+            !secretIt->is_string()) {
+            return std::nullopt;
+        }
+        TelegramRelay relay{urlIt->get<std::string>(), secretIt->get<std::string>()};
+        if (relay.secret.empty() || !parseRelayUrl(relay.url)) {
+            return std::nullopt;
+        }
+        config.relay = std::move(relay);
     }
-    config.token = tokenIt->get<std::string>();
-    if (config.token.empty()) {
+
+    const auto tokenIt = parsed.find("token");
+    if (tokenIt != parsed.end()) {
+        if (!tokenIt->is_string()) {
+            return std::nullopt;
+        }
+        config.token = tokenIt->get<std::string>();
+    }
+    if (!config.relay && config.token.empty()) {
         return std::nullopt;
     }
 

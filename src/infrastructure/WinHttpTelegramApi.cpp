@@ -85,8 +85,15 @@ bool readResponse(HINTERNET request, std::string& response) {
 
 WinHttpTelegramApi::WinHttpTelegramApi(std::string token) : token_(std::move(token)) {}
 
+WinHttpTelegramApi::WinHttpTelegramApi(TelegramRelay relay)
+    : relay_(std::move(relay)), relayEndpoint_(parseRelayUrl(relay_->url)) {}
+
 std::string WinHttpTelegramApi::postForm(const wchar_t* method, const std::string& formBody,
                                          int receiveTimeoutMs) {
+    const bool useRelay = relay_.has_value();
+    if (useRelay && !relayEndpoint_) {
+        return {};
+    }
     WinHttpHandle session(::WinHttpOpen(L"child-activity-monitor/1.0",
                                         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
@@ -95,13 +102,17 @@ std::string WinHttpTelegramApi::postForm(const wchar_t* method, const std::strin
     }
     ::WinHttpSetTimeouts(session.get(), 15000, 15000, 15000, receiveTimeoutMs);
 
-    WinHttpHandle connection(
-        ::WinHttpConnect(session.get(), L"api.telegram.org", INTERNET_DEFAULT_HTTPS_PORT, 0));
+    const std::wstring host = useRelay ? widen(relayEndpoint_->host) : std::wstring(L"api.telegram.org");
+    const INTERNET_PORT port = useRelay ? static_cast<INTERNET_PORT>(relayEndpoint_->port)
+                                        : INTERNET_DEFAULT_HTTPS_PORT;
+    WinHttpHandle connection(::WinHttpConnect(session.get(), host.c_str(), port, 0));
     if (connection.get() == nullptr) {
         return {};
     }
 
-    const std::wstring path = L"/bot" + widen(token_) + L"/" + method;
+    const std::wstring path = useRelay
+                                  ? widen(relayEndpoint_->basePath) + L"/telegram/" + method
+                                  : L"/bot" + widen(token_) + L"/" + method;
     WinHttpHandle request(::WinHttpOpenRequest(connection.get(), L"POST", path.c_str(), nullptr,
                                                WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                                WINHTTP_FLAG_SECURE));
@@ -109,8 +120,11 @@ std::string WinHttpTelegramApi::postForm(const wchar_t* method, const std::strin
         return {};
     }
 
-    const wchar_t* headers = L"Content-Type: application/x-www-form-urlencoded";
-    BOOL ok = ::WinHttpSendRequest(request.get(), headers, static_cast<DWORD>(-1),
+    std::wstring headers = L"Content-Type: application/x-www-form-urlencoded";
+    if (useRelay) {
+        headers += L"\r\nX-Relay-Secret: " + widen(relay_->secret);
+    }
+    BOOL ok = ::WinHttpSendRequest(request.get(), headers.c_str(), static_cast<DWORD>(-1),
                                    formBody.empty() ? WINHTTP_NO_REQUEST_DATA
                                                     : const_cast<char*>(formBody.data()),
                                    static_cast<DWORD>(formBody.size()),
