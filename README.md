@@ -86,9 +86,33 @@ child-activity-monitor.exe --data-dir D:\cam-data --report 2026-12-19
 активности нет — `(нет активности)`). Ежедневный отчёт отправляется один раз в `dailyReportTime`; если ПК был
 выключен — пропущенный отчёт досылается при следующем запуске (`bot-state.json` хранит дату
 последней отправки). Сетевые ошибки не роняют процесс: отправка повторяется на следующем
-цикле. Без `telegram.json` бот выключен. Если `api.telegram.org` недоступен без VPN/прокси,
-бот не сможет доставлять сообщения — включите VPN или системный прокси (WinHTTP использует
-настройки прокси системы).
+цикле. Без `telegram.json` бот выключен.
+
+#### Режим релея (без VPN)
+
+Если `api.telegram.org` недоступен у провайдера, можно ходить через бесплатный
+Cloudflare Worker — локальный VPN не нужен, токен бота хранится в секретах воркера,
+а не в `telegram.json`:
+
+1. Создайте воркер (Cloudflare Dashboard → Workers & Pages → Create Worker), вставьте код
+   из [`relay/telegram-relay.worker.js`](relay/telegram-relay.worker.js).
+2. В настройках воркера (Settings → Variables and Secrets) добавьте секреты
+   `BOT_TOKEN` (токен от @BotFather) и `RELAY_SECRET` (длинная случайная строка).
+3. В `telegram.json` вместо `token` укажите блок `relay`:
+   ```json
+   {
+     "relay": { "url": "https://<имя>.<сабдомен>.workers.dev", "secret": "<RELAY_SECRET>" },
+     "allowedChatIds": [178380679],
+     "dailyReportTime": "18:00"
+   }
+   ```
+   Воркер принимает `POST <url>/telegram/<method>` с заголовком `X-Relay-Secret` и
+   пересылает запрос в `api.telegram.org/bot<BOT_TOKEN>/<method>`. При наличии `relay`
+   он имеет приоритет над `token`; без блока `relay` работает прямой режим.
+4. Проверьте: `child-activity-monitor.exe --telegram-test` (должно пройти без VPN).
+   В Debug-выводе монитора строка `telegram bot: enabled (relay)`.
+
+Бесплатный план Workers — 100 000 запросов/день (long polling 5 с ≈ 14 000/день).
 
 Пример отчёта:
 
@@ -136,7 +160,8 @@ ctest --test-dir build -C Debug --output-on-failure
 - Хранение — JSONL-файлы (`nlohmann/json` v3.12.0 через CMake FetchContent, пин на тег)
 - Telegram-бот — Telegram Bot API напрямую через WinHTTP (TLS Schannel, `winhttp.lib` из Windows SDK)
   + `nlohmann/json`; без tgbot-cpp/Boost/libcurl/OpenSSL (tgbot-cpp отклонён: тяжёлые системные
-  зависимости ради двух вызовов — `getUpdates` и `sendMessage`)
+  зависимости ради двух вызовов — `getUpdates` и `sendMessage`). Опционально — релей через
+  Cloudflare Worker (`relay/telegram-relay.worker.js`), чтобы работать без VPN
 
 ## Структура
 

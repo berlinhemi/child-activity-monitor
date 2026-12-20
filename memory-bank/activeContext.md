@@ -7,6 +7,10 @@
   расписанию с досылкой пропущенного; отчёты в Telegram — только почасовая статистика
   (`formatHourlyReport`, «ЧЧ-ЧЧ  app — время; …»); 84 теста проходят в Debug и Release;
   live-проверка пройдена (с VPN): тестовое сообщение и плановый отчёт доставлены в чат.
+- Этап 6.2: релей через Cloudflare Worker (Telegram без VPN) — `relay { url, secret }` в
+  `telegram.json`, `WinHttpTelegramApi` шлёт `POST <url>/telegram/<method>` с `X-Relay-Secret`,
+  токен бота в секретах воркера; `relay/telegram-relay.worker.js` в репо; 89 тестов;
+  live при выключенном VPN: `--telegram-test` и плановый отчёт (в оба чата) доставлены.
 - Следующие шаги — durability открытого интервала (checkpoint/скрытое окно на shutdown),
   ретеншн/компакция JSONL, при желании — расширение отчёта (периоды включения, диапазон дат).
 

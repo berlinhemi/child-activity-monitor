@@ -132,6 +132,24 @@
     обновлены (пустой отчёт = «(нет активности)»; длинный отчёт — 24 часа × 3 длинных имени
     приложений, проверка отсутствия «Компьютер включён»/«Сессии:»); итого 84 теста (84/84 Debug/Release);
   - live: плановый отчёт за 2026-12-20 отправлен в новом формате (с VPN), `bot-state.json` записан.
+- Этап 6.2 (релей через Cloudflare Worker — Telegram без VPN):
+  - мотивация: провайдер режет `api.telegram.org` по TCP; Cloudflare Worker (бесплатный план)
+    пересылает запросы в Telegram, держит токен бота в секретах (`BOT_TOKEN`, `RELAY_SECRET`),
+    локально VPN не нужен;
+  - `TelegramConfig`: опциональный `relay { url, secret }`; `parseRelayUrl` (https://host[:port][/prefix],
+    отклоняет не-https/userinfo/query/плохие порты); конфиг валиден с `token` или `relay`
+    (relay имеет приоритет; токен в режиме relay не обязателен);
+  - `WinHttpTelegramApi`: конструктор от `TelegramRelay`; в relay-режиме POST на
+    `<url>/telegram/<method>` с заголовком `X-Relay-Secret` (токен не участвует), прямой режим
+    без изменений; в Debug-баннере монитора `telegram bot: enabled (relay|direct)`;
+  - `relay/telegram-relay.worker.js` — код воркера в репозитории (готов к вставке в Dashboard);
+  - тесты: `TelegramConfigTests` (+3: relay без токена, relay+token, невалидные relay-конфиги) и
+    `RelayUrlTest` (+2: разбор host/port/prefix, отклонение невалидных URL); итого 89 тестов
+    (89/89 Debug/Release);
+  - live (VPN выключен, `api.telegram.org:443` недоступен): `--telegram-test` → отправлено через
+    релей; монитор с ботом → плановый отчёт за 2026-12-20 доставлен в оба чата
+    (`allowedChatIds` = [581647926, 178380679]), `bot-state.json` записан;
+  - попутно исправлен `telegram.json` пользователя (лишняя `}` в конце делала JSON невалидным).
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -154,8 +172,8 @@
   `MonitorService::run`, поток бота, Ctrl+C → `stop` + `flush`; `%APPDATA%\child-activity-monitor`.
 - [x] Защита от второго экземпляра монитора (`SingleInstanceGuard`, именованный мьютекс на
   каталог данных; `--report` разрешён при работающем мониторе).
-- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 84 теста
-  (`JsonlStorage`, `application`, `LocalTime`, `SingleInstance`, `TelegramConfig`, бот).
+- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 89 тестов
+  (`JsonlStorage`, `application`, `LocalTime`, `SingleInstance`, `TelegramConfig`, бот, релей).
 - [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
 - [ ] Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.
 

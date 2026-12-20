@@ -83,7 +83,7 @@
     путь к `ctest.exe` — рядом с `cmake.exe` в VS 18 Insiders.
 
 ## Текущее состояние репозитория
-- Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `tests/` (`CMakeLists.txt`,
+- Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `relay/telegram-relay.worker.js`, `tests/` (`CMakeLists.txt`,
   `JsonlStorageTests.cpp`, `LocalTimeTests.cpp`, `SingleInstanceTests.cpp`, `TelegramConfigTests.cpp`,
   `DomainMocks.h`, `FakeLocalTime.h`, `TestSupport.h`, `ActivityTrackerTests.cpp`,
   `SessionSynchronizerTests.cpp`, `ActivityStatisticsTests.cpp`, `MonitorServiceTests.cpp`,
@@ -97,17 +97,22 @@
   `WinHttpTelegramApi`). Весь исходный код — под `src/`.
 - MSVC: `/utf-8` (русские строки отчёта/CLI); Release — без консоли, `--report`/`--help`/
   `--telegram-test` работают через `AttachConsole` + перенаправление или `CONOUT$`.
-- Сборка линкует `winhttp` в `infrastructure`; все тесты — 82 (Debug/Release).
+- Сборка линкует `winhttp` в `infrastructure`; все тесты — 89 (Debug/Release).
 
 ## Telegram-бот (этап 6)
 - Конфиг: `%APPDATA%\child-activity-monitor\telegram.json` (`token`, `allowedChatIds` — число
-  или массив, `dailyReportTime` «HH:MM» локально, дефолт 21:00); состояние —
-  `bot-state.json` (`{"lastScheduledReportDate":"YYYY-MM-DD"}`, атомарная перезапись).
-- `WinHttpTelegramApi` — POST form-urlencoded к `https://api.telegram.org/bot<token>/<method>`
-  (`WinHttpOpen` с `WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`, `WINHTTP_FLAG_SECURE`, таймауты
-  сессии; receive timeout getUpdates = timeout + 15 с); токен не логируется.
+  или массив, `dailyReportTime` «HH:MM» локально, дефолт 21:00, опционально `relay {url, secret}`);
+  состояние — `bot-state.json` (`{"lastScheduledReportDate":"YYYY-MM-DD"}`, атомарная перезапись).
+- `WinHttpTelegramApi` — POST form-urlencoded: прямой режим
+  `https://api.telegram.org/bot<token>/<method>`; relay-режим `<relay.url>/telegram/<method>`
+  + заголовок `X-Relay-Secret` (Cloudflare Worker `relay/telegram-relay.worker.js` подставляет
+  `BOT_TOKEN` из секретов и пересылает в Telegram). `WinHttpOpen` с
+  `WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`, `WINHTTP_FLAG_SECURE`, таймауты сессии; receive
+  timeout getUpdates = timeout + 15 с; токен и секрет не логируются.
 - В окружении разработчика `api.telegram.org` недоступен по TCP без VPN — live-проверка
-  выполнялась с включённым VPN (успешно); при недоступности сети бот повторяет попытки.
+  прямого режима выполнялась с VPN; relay-режим проверен при выключенном VPN (работает).
+- URL релея разбирает `parseRelayUrl` (https://host[:port][/prefix]); конфиг валиден с
+  `token` или `relay`, при наличии `relay` он приоритетен.
 
 ## Инфраструктурные адаптеры (этап 2)
 - Цель CMake `infrastructure` (STATIC, `/W4 /permissive-`, `WIN32_LEAN_AND_MEAN`, `NOMINMAX`),
