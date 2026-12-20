@@ -5,15 +5,21 @@
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "BotService.h"
 #include "DailyReport.h"
+#include "JsonBotStateStore.h"
 #include "JsonlStorage.h"
 #include "LocalTime.h"
 #include "MonitorService.h"
 #include "SingleInstanceGuard.h"
+#include "TelegramConfig.h"
+#include "WinHttpTelegramApi.h"
 #include "WinInputMonitor.h"
 #include "WinProcessMonitor.h"
 #include "WinSessionProvider.h"
@@ -38,8 +44,10 @@ BOOL WINAPI onConsoleCtrl(DWORD event) {
 
 const char* kUsage =
     "Использование: child-activity-monitor [--data-dir <путь>] [--report [ГГГГ-ММ-ДД]]\n"
-    "  без аргументов    — фоновый мониторинг активности (остановка: Ctrl+C)\n"
+    "  без аргументов    — фоновый мониторинг активности (остановка: Ctrl+C),\n"
+    "                      плюс Telegram-бот при наличии telegram.json в каталоге данных\n"
     "  --report [дата]   — текстовый отчёт за локальный день (по умолчанию сегодня)\n"
+    "  --telegram-test   — отправить тестовое сообщение в Telegram и выйти\n"
     "  --data-dir <путь> — каталог данных (по умолчанию %APPDATA%\\child-activity-monitor)\n";
 
 bool parseIsoDate(const std::string& text, std::chrono::year_month_day& out) {
@@ -72,6 +80,7 @@ bool parseIsoDate(const std::string& text, std::chrono::year_month_day& out) {
 struct CommandLine {
     std::optional<std::filesystem::path> dataDir;
     bool report = false;
+    bool telegramTest = false;
     bool help = false;
     bool valid = true;
     std::optional<std::chrono::year_month_day> reportDate;
@@ -94,6 +103,8 @@ CommandLine parseCommandLine(int argc, char* argv[]) {
                 cmd.reportDate = date;
                 ++i;
             }
+        } else if (arg == "--telegram-test") {
+            cmd.telegramTest = true;
         } else if (arg == "--data-dir") {
             if (i + 1 >= argc) {
                 cmd.valid = false;
@@ -144,20 +155,57 @@ int runReport(childmonitor::domain::IStorage& storage,
     return 0;
 }
 
-int runMonitor(childmonitor::domain::IStorage& storage,
-               [[maybe_unused]] const std::filesystem::path& dataDir) {
+int runTelegramTest(const std::filesystem::path& dataDir) {
+    using namespace childmonitor;
+    const std::filesystem::path configPath = dataDir / "telegram.json";
+    const auto config = infrastructure::loadTelegramConfig(configPath);
+    if (!config) {
+        std::cerr << "child-activity-monitor: telegram.json не найден или некорректен: "
+                  << configPath.string() << "\n";
+        return 1;
+    }
+    infrastructure::WinHttpTelegramApi api(config->token);
+    const bool ok = api.sendMessage(config->allowedChatIds.front(),
+                                    "child-activity-monitor: тестовое сообщение");
+    std::cout << (ok ? "Telegram: тестовое сообщение отправлено\n"
+                     : "Telegram: не удалось отправить тестовое сообщение\n");
+    return ok ? 0 : 1;
+}
+
+int runMonitor(childmonitor::domain::IStorage& storage, const std::filesystem::path& dataDir) {
     using namespace childmonitor;
     infrastructure::WinProcessMonitor processMonitor;
     infrastructure::WinInputMonitor inputMonitor;
     infrastructure::WinSessionProvider sessionProvider;
     application::MonitorService service(processMonitor, inputMonitor, sessionProvider, storage);
+
+    // The bot runs only when telegram.json is present and valid; it polls in a
+    // separate thread so the 5-second monitoring loop is never blocked by HTTPS.
+    infrastructure::LocalTimeAdapter localTime;
+    std::unique_ptr<infrastructure::WinHttpTelegramApi> telegramApi;
+    std::unique_ptr<infrastructure::JsonBotStateStore> botState;
+    std::unique_ptr<application::BotService> botService;
+    std::thread botThread;
+    if (const auto config = infrastructure::loadTelegramConfig(dataDir / "telegram.json")) {
+        telegramApi = std::make_unique<infrastructure::WinHttpTelegramApi>(config->token);
+        botState = std::make_unique<infrastructure::JsonBotStateStore>(dataDir / "bot-state.json");
+        botService = std::make_unique<application::BotService>(
+            *telegramApi, storage, *botState, localTime, config->allowedChatIds,
+            config->dailyReportTime);
+        botThread = std::thread([service_ = botService.get()] { service_->run(gStop); });
+    }
 #ifdef _DEBUG
     std::cout << "child-activity-monitor: monitoring started\n"
               << "data dir: " << dataDir.string() << "\n"
+              << "telegram bot: " << (botService ? "enabled" : "disabled (no telegram.json)")
+              << "\n"
               << "press Ctrl+C to stop\n";
 #endif
     ::SetConsoleCtrlHandler(onConsoleCtrl, TRUE);
     service.run(gStop);
+    if (botThread.joinable()) {
+        botThread.join();
+    }
 #ifdef _DEBUG
     std::cout << "child-activity-monitor: stopped\n";
 #endif
@@ -181,6 +229,10 @@ int main(int argc, char* argv[]) {
     }
 
     const std::filesystem::path dataDir = cmd.dataDir ? *cmd.dataDir : defaultDataDirectory();
+    if (cmd.telegramTest) {
+        prepareConsoleOutput();
+        return runTelegramTest(dataDir);
+    }
     infrastructure::JsonlStorage storage(dataDir);
     if (cmd.report) {
         prepareConsoleOutput();

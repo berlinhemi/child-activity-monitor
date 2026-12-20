@@ -36,7 +36,11 @@ add_library(application STATIC
   "${SRC_DIR}/application/SessionSynchronizer.cpp"
   "${SRC_DIR}/application/ActivityStatistics.cpp"
   "${SRC_DIR}/application/MonitorService.cpp"
-  "${SRC_DIR}/application/DailyReport.cpp")
+  "${SRC_DIR}/application/DailyReport.cpp"
+  "${SRC_DIR}/application/BotCommandParser.cpp"
+  "${SRC_DIR}/application/MessageSplitter.cpp"
+  "${SRC_DIR}/application/ReportScheduler.cpp"
+  "${SRC_DIR}/application/BotService.cpp")
 target_include_directories(application PUBLIC "${SRC_DIR}/application")
 target_link_libraries(application PUBLIC domain)
 
@@ -47,9 +51,12 @@ add_library(infrastructure STATIC
   "${SRC_DIR}/infrastructure/WinSessionProvider.cpp"
   "${SRC_DIR}/infrastructure/JsonlStorage.cpp"
   "${SRC_DIR}/infrastructure/LocalTime.cpp"
-  "${SRC_DIR}/infrastructure/SingleInstanceGuard.cpp")
+  "${SRC_DIR}/infrastructure/SingleInstanceGuard.cpp"
+  "${SRC_DIR}/infrastructure/TelegramConfig.cpp"
+  "${SRC_DIR}/infrastructure/JsonBotStateStore.cpp"
+  "${SRC_DIR}/infrastructure/WinHttpTelegramApi.cpp")
 target_include_directories(infrastructure PUBLIC "${SRC_DIR}/infrastructure")
-target_link_libraries(infrastructure PUBLIC domain PRIVATE advapi32 nlohmann_json::nlohmann_json)
+target_link_libraries(infrastructure PUBLIC domain PRIVATE advapi32 winhttp nlohmann_json::nlohmann_json)
 target_compile_definitions(infrastructure PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 # --- executable: composition root ---

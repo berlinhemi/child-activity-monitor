@@ -37,6 +37,14 @@ std::chrono::year_month_day localDateOf(std::chrono::system_clock::time_point ut
         std::chrono::day{static_cast<unsigned>(local.tm_mday)}};
 }
 
+std::chrono::seconds localTimeOfDay(std::chrono::system_clock::time_point utc) {
+    const std::time_t time = std::chrono::system_clock::to_time_t(utc);
+    std::tm local{};
+    localtime_s(&local, &time);
+    return std::chrono::hours{local.tm_hour} + std::chrono::minutes{local.tm_min} +
+           std::chrono::seconds{local.tm_sec};
+}
+
 LocalDayRange localDayRange(std::chrono::year_month_day localDate) {
     const std::chrono::sys_days day{localDate};
     const std::chrono::year_month_day next{day + std::chrono::days{1}};
@@ -74,6 +82,36 @@ std::string formatLocalClock(std::chrono::system_clock::time_point utc) {
         return {};
     }
     return std::string(buffer, static_cast<std::size_t>(written));
+}
+
+std::chrono::year_month_day LocalTimeAdapter::localDateOf(
+    std::chrono::system_clock::time_point utc) const {
+    return ::childmonitor::infrastructure::localDateOf(utc);
+}
+
+std::chrono::seconds LocalTimeAdapter::localTimeOfDay(
+    std::chrono::system_clock::time_point utc) const {
+    return ::childmonitor::infrastructure::localTimeOfDay(utc);
+}
+
+domain::UtcRange LocalTimeAdapter::localDayRange(std::chrono::year_month_day localDate) const {
+    const LocalDayRange range = ::childmonitor::infrastructure::localDayRange(localDate);
+    return domain::UtcRange{range.startUtc, range.endUtc};
+}
+
+std::vector<domain::UtcRange> LocalTimeAdapter::localDayHours(
+    std::chrono::year_month_day localDate) const {
+    const std::vector<LocalDayRange> hours = ::childmonitor::infrastructure::localDayHours(localDate);
+    std::vector<domain::UtcRange> result;
+    result.reserve(hours.size());
+    for (const auto& hour : hours) {
+        result.push_back(domain::UtcRange{hour.startUtc, hour.endUtc});
+    }
+    return result;
+}
+
+std::string LocalTimeAdapter::formatClock(std::chrono::system_clock::time_point utc) const {
+    return ::childmonitor::infrastructure::formatLocalClock(utc);
 }
 
 } // namespace childmonitor::infrastructure
