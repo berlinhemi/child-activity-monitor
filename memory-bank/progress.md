@@ -122,6 +122,16 @@
   - live: `--telegram-test` → тестовое сообщение доставлено в чат; запуск монитора с ботом →
     плановый отчёт за 2026-12-20 отправлен, `bot-state.json` записан. Замечание: в этом окружении
     `api.telegram.org` недоступен по TCP без VPN (провайдер режет Telegram) — с включённым VPN работает.
+- Этап 6.1 (формат отчёта в Telegram — только почасовой):
+  - `DailyReport`: выделена общая `appendHourlySection` и новый `formatHourlyReport(report,
+    formatClock)` — «Отчёт за дату» + секция «По часам:» (топ-3 на час, пустые часы не
+    выводятся, при отсутствии активности — «(нет активности)»); `formatDailyReport` (консольный
+    `--report`) не изменился;
+  - `BotService::buildReportText` переключён на `formatHourlyReport` (и `/report`, и плановый отчёт);
+  - тесты: `DailyReportTests` (+2: почасовой отчёт с активностью и без), `BotServiceTests`
+    обновлены (пустой отчёт = «(нет активности)»; длинный отчёт — 24 часа × 3 длинных имени
+    приложений, проверка отсутствия «Компьютер включён»/«Сессии:»); итого 84 теста (84/84 Debug/Release);
+  - live: плановый отчёт за 2026-12-20 отправлен в новом формате (с VPN), `bot-state.json` записан.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -144,7 +154,7 @@
   `MonitorService::run`, поток бота, Ctrl+C → `stop` + `flush`; `%APPDATA%\child-activity-monitor`.
 - [x] Защита от второго экземпляра монитора (`SingleInstanceGuard`, именованный мьютекс на
   каталог данных; `--report` разрешён при работающем мониторе).
-- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 82 теста
+- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 84 теста
   (`JsonlStorage`, `application`, `LocalTime`, `SingleInstance`, `TelegramConfig`, бот).
 - [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
 - [ ] Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.

@@ -38,7 +38,9 @@
   `DailyReport` (`date`, `totalOn` из сессий Boot/Resume→Shutdown/Sleep с обрезкой по дню,
   `activity` с клипом, `hours` — по `HourSlot` с `totalActive > 0`, `sessions` дня);
   `formatDuration`, `formatDailyReport` — русский текстовый отчёт с секцией «По часам:»
-  (подпись `ЧЧ-ЧЧ` из `hourStartUtc`/`hourEndUtc`, топ-3 приложений).
+  (подпись `ЧЧ-ЧЧ` из `hourStartUtc`/`hourEndUtc`, топ-3 приложений);
+  `formatHourlyReport` — компактный вариант для Telegram: заголовок «Отчёт за дату» + только
+  секция «По часам:» (общая `appendHourlySection`; пусто → «(нет активности)»).
   Локальные границы дня/часов считает `LocalTime` (`infrastructure`) и передаёт в application.
 - Telegram-бот: `BotCommandParser` (`/report [ГГГГ-ММ-ДД]`, `/today`, `/help`, `@bot`-суффикс),
   `MessageSplitter` (≤4096 байт, по строкам, UTF-8-safe), `ReportScheduler` (due-дата:

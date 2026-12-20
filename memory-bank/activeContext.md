@@ -4,8 +4,9 @@
 - Этап 6 завершён: Telegram-бот через WinHTTP (`ITelegramApi`/`WinHttpTelegramApi`, `BotService`,
   `BotCommandParser`, `ReportScheduler`, `MessageSplitter`, `TelegramConfig`, `JsonBotStateStore`,
   `ILocalTime`/`LocalTimeAdapter`); команды `/report [дата]`, `/help`, ежедневный отчёт по
-  расписанию с досылкой пропущенного; 82 теста проходят в Debug и Release; live-проверка пройдена
-  (с VPN): тестовое сообщение и плановый отчёт доставлены в чат.
+  расписанию с досылкой пропущенного; отчёты в Telegram — только почасовая статистика
+  (`formatHourlyReport`, «ЧЧ-ЧЧ  app — время; …»); 84 теста проходят в Debug и Release;
+  live-проверка пройдена (с VPN): тестовое сообщение и плановый отчёт доставлены в чат.
 - Следующие шаги — durability открытого интервала (checkpoint/скрытое окно на shutdown),
   ретеншн/компакция JSONL, при желании — расширение отчёта (периоды включения, диапазон дат).
 
@@ -23,6 +24,10 @@
   - main: `--telegram-test`, поток бота при валидном `telegram.json`;
   - тесты: +32 (итого 82/82 Debug/Release); live: VPN → `--telegram-test` ok, плановый отчёт
     отправлен, `bot-state.json` = `{"lastScheduledReportDate":"2026-12-20"}`.
+- Формат отчёта в Telegram — только почасовой: `DailyReport::formatHourlyReport` (заголовок
+  «Отчёт за дату» + секция «По часам:», пусто → «(нет активности)»; общая `appendHourlySection`
+  с `formatDailyReport`), `BotService` использует его для `/report` и планового отчёта;
+  консольный `--report` без изменений; тесты 84/84; live-отчёт в новом формате отправлен.
 - Защита от второго экземпляра: `infrastructure::SingleInstanceGuard` (именованный мьютекс
   `Local\child-activity-monitor-<FNV-1a хэш data-dir>`, имя — `instanceMutexName(dataDir)`,
   ключ по каталогу данных → разные `--data-dir` не конфликтуют; при падении процесса мьютекс
