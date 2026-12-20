@@ -27,7 +27,8 @@ JSONL-хранилище `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, ISO
 этап 4 — логика в `src/application/` (цикл мониторинга `MonitorService`/`ActivityTracker`,
 синхронизация сессий `SessionSynchronizer`, агрегация `ActivityStatistics`) и этап 5 —
 composition root в `main.cpp` (фоновый мониторинг + Ctrl+C) и консольный текстовый отчёт
-за день (`--report`). Впереди — Telegram-бот (отложен до появления сервера) и ретеншн данных.
+за день (`--report`), плюс защита от второго экземпляра монитора (`SingleInstanceGuard`).
+Впереди — Telegram-бот (отложен до появления сервера) и ретеншн данных.
 
 ## Сборка
 
@@ -56,6 +57,12 @@ child-activity-monitor.exe --report 2026-12-19
 # свой каталог данных (по умолчанию %APPDATA%\child-activity-monitor)
 child-activity-monitor.exe --data-dir D:\cam-data --report 2026-12-19
 ```
+
+Одновременно может работать только один монитор на каталог данных: повторный запуск без
+`--report` завершается сразу с кодом 1 (в Debug — с сообщением «уже запущен»). Защита —
+именованный мьютекс `Local\child-activity-monitor-<хэш пути data-dir>`; при аварийном
+завершении процесса ОС освобождает мьютекс сама. `--report` и `--help` разрешены при
+работающем мониторе.
 
 Пример отчёта:
 
@@ -106,8 +113,8 @@ ctest --test-dir build -C Debug --output-on-failure
 - `src/domain/` — структуры (`ProcessInfo`, `ActivityInterval`, `Session`) и интерфейсы
   (`IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`)
 - `src/application/` — вся логика: цикл мониторинга, агрегация статистики, разбор команд
-- `src/infrastructure/` — WinAPI-адаптеры, JSONL-хранилище, Telegram-бот; изолированы,
-  чтобы при отладке подменяться на моки
+- `src/infrastructure/` — WinAPI-адаптеры, JSONL-хранилище, `SingleInstanceGuard`,
+  Telegram-бот; изолированы, чтобы при отладке подменяться на моки
 
 Логика (цикл мониторинга, агрегация, разбор команд) живёт только в `application/`;
 `domain/` — контракт между слоями, чтобы application и infrastructure не сцеплялись

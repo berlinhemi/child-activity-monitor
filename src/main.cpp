@@ -13,6 +13,7 @@
 #include "JsonlStorage.h"
 #include "LocalTime.h"
 #include "MonitorService.h"
+#include "SingleInstanceGuard.h"
 #include "WinInputMonitor.h"
 #include "WinProcessMonitor.h"
 #include "WinSessionProvider.h"
@@ -184,6 +185,15 @@ int main(int argc, char* argv[]) {
     if (cmd.report) {
         prepareConsoleOutput();
         return runReport(storage, cmd.reportDate);
+    }
+    // Only one monitor per data directory: a second instance would duplicate
+    // activity intervals and race on sessions.jsonl. Reports stay allowed.
+    infrastructure::SingleInstanceGuard instanceGuard(dataDir);
+    if (instanceGuard.alreadyRunning()) {
+        prepareConsoleOutput();
+        std::cerr << "child-activity-monitor: уже запущен (data dir: " << dataDir.string()
+                  << ")\n";
+        return 1;
     }
     return runMonitor(storage, dataDir);
 }

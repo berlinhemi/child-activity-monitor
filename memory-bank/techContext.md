@@ -84,13 +84,14 @@
 
 ## Текущее состояние репозитория
 - Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `tests/` (`CMakeLists.txt`,
-  `JsonlStorageTests.cpp`, `LocalTimeTests.cpp`, `DomainMocks.h`, `TestSupport.h`,
-  `ActivityTrackerTests.cpp`, `SessionSynchronizerTests.cpp`, `ActivityStatisticsTests.cpp`,
-  `MonitorServiceTests.cpp`, `DailyReportTests.cpp`), `src/main.cpp` (composition root + CLI),
+  `JsonlStorageTests.cpp`, `LocalTimeTests.cpp`, `SingleInstanceTests.cpp`, `DomainMocks.h`,
+  `TestSupport.h`, `ActivityTrackerTests.cpp`, `SessionSynchronizerTests.cpp`,
+  `ActivityStatisticsTests.cpp`, `MonitorServiceTests.cpp`, `DailyReportTests.cpp`),
+  `src/main.cpp` (composition root + CLI),
   `.clinerules/*`, `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса),
   `src/application/*` (`ActivityTracker`, `SessionSynchronizer`, `ActivityStatistics`,
   `MonitorService`, `MonitorConfig`, `DailyReport`), `src/infrastructure/*` (WinAPI-адаптеры,
-  `JsonlStorage`, `LocalTime`). Весь исходный код — под `src/`.
+  `JsonlStorage`, `LocalTime`, `SingleInstanceGuard`). Весь исходный код — под `src/`.
 - MSVC: `/utf-8` (русские строки отчёта/CLI); Release — без консоли, `--report` работает через
   `AttachConsole` + перенаправление или `CONOUT$`.
 

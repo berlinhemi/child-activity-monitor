@@ -83,6 +83,21 @@
     `LocalTimeTest.DayHoursCoverTheDayContiguously` — итого 45 тестов (Debug/Release — 45/45);
   - live: демо-каталог (пустой час пропущен, 4 приложения в часе → топ-3, интервал через
     границу часа) и реальный отчёт за 2026-12-19 из `%APPDATA%` — ок.
+- Защита от второго экземпляра монитора:
+  - `src/infrastructure/SingleInstanceGuard.{h,cpp}`: именованный мьютекс
+    `Local\child-activity-monitor-<FNV-1a 64 хэш нормализованного (weakly_canonical) пути
+    data-dir в нижнем регистре>` (`CreateMutexW` + `ERROR_ALREADY_EXISTS`); `alreadyRunning()`,
+    RAII-закрытие handle; при падении процесса ОС освобождает мьютекс сама (нет «залипших»
+    блокировок); разные `--data-dir` не конфликтуют;
+  - `main.cpp`: гард только в режиме мониторинга (после `--report`/`--help`), при занятом
+    мьютексе — сообщение «уже запущен» в stderr и выход с кодом 1; `--report` при работающем
+    мониторе разрешён;
+  - тесты `tests/SingleInstanceTests.cpp` (цель `single_instance_tests`): имя мьютекса
+    детерминировано/регистронезависимо, разные каталоги → разные имена, второй гард видит
+    `alreadyRunning`, освобождение при разрушении, нет конфликта между разными каталогами —
+    итого 50 тестов (Debug/Release — 50/50);
+  - live (Debug и Release): первый экземпляр работает, второй выходит с кодом 1 и сообщением,
+    `--report` во время работы монитора — код 0.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -102,8 +117,10 @@
   сессий (`SessionSynchronizer`), агрегация статистики (`ActivityStatistics`).
 - [x] Composition root в `main()`: `--data-dir`/`--report`/`--help`, фоновый цикл `MonitorService::run`,
   Ctrl+C → `stop` + `flush`; каталог по умолчанию `%APPDATA%\child-activity-monitor`.
-- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 45 тестов
-  (`JsonlStorage`, `application`, `LocalTime`).
+- [x] Защита от второго экземпляра монитора (`SingleInstanceGuard`, именованный мьютекс на
+  каталог данных; `--report` разрешён при работающем мониторе).
+- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 50 тестов
+  (`JsonlStorage`, `application`, `LocalTime`, `SingleInstance`).
 - [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
 
 ## Известные проблемы / заметки
