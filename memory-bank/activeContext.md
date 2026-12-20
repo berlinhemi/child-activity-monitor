@@ -1,16 +1,28 @@
 # Active Context
 
 ## Текущий фокус
-- Этап 5 завершён: composition root в `src/main.cpp` (`--data-dir`, `--report [дата]`, `--help`,
-  фоновый цикл `MonitorService::run` с Ctrl+C → `flush`) и консольный текстовый отчёт за
-  локальный день (`DailyReport` + `LocalTime`) с почасовой разбивкой (топ-3 приложений на час,
-  пустые часы пропускаются), защита от второго экземпляра монитора
-  (`Local\child-activity-monitor-<хэш data-dir>`); 50 тестов проходят в Debug и Release.
-- Telegram-бот отложен: у пользователя пока нет сервера. Следующие шаги — durability открытого
-  интервала (checkpoint/скрытое окно на shutdown), ретеншн/компакция JSONL, при необходимости —
-  расширение отчёта (периоды включения, отчёт за диапазон дат).
+- Этап 6 завершён: Telegram-бот через WinHTTP (`ITelegramApi`/`WinHttpTelegramApi`, `BotService`,
+  `BotCommandParser`, `ReportScheduler`, `MessageSplitter`, `TelegramConfig`, `JsonBotStateStore`,
+  `ILocalTime`/`LocalTimeAdapter`); команды `/report [дата]`, `/help`, ежедневный отчёт по
+  расписанию с досылкой пропущенного; 82 теста проходят в Debug и Release; live-проверка пройдена
+  (с VPN): тестовое сообщение и плановый отчёт доставлены в чат.
+- Следующие шаги — durability открытого интервала (checkpoint/скрытое окно на shutdown),
+  ретеншн/компакция JSONL, при желании — расширение отчёта (периоды включения, диапазон дат).
 
 ## Недавние изменения
+- Telegram-бот (транспорт WinHTTP + nlohmann/json, tgbot-cpp отклонён — нет Boost/libcurl/OpenSSL):
+  - domain: `ITelegramApi` (`sendMessage`→bool, `pollUpdates(offset, timeout)`→`vector<BotUpdate>`),
+    `BotUpdate`, `IBotStateStore`, `ILocalTime` (+`UtcRange`);
+  - application: `BotCommandParser`, `MessageSplitter` (4096 байт, UTF-8-safe), `ReportScheduler`
+    (dailyReportTime локально, catch-up вчерашнего, `markSent`), `BotService` (`tick`/`run`,
+    whitelist, ретраи, offset=update_id+1);
+  - infrastructure: `TelegramConfig` (скаляр или массив `allowedChatIds`, дефолт 21:00),
+    `WinHttpTelegramApi` (POST form, HTTPS/Schannel, AUTOMATIC_PROXY, `winhttp.lib`),
+    `JsonBotStateStore` (атомарная перезапись `bot-state.json`), `LocalTime::localTimeOfDay` +
+    `LocalTimeAdapter`;
+  - main: `--telegram-test`, поток бота при валидном `telegram.json`;
+  - тесты: +32 (итого 82/82 Debug/Release); live: VPN → `--telegram-test` ok, плановый отчёт
+    отправлен, `bot-state.json` = `{"lastScheduledReportDate":"2026-12-20"}`.
 - Защита от второго экземпляра: `infrastructure::SingleInstanceGuard` (именованный мьютекс
   `Local\child-activity-monitor-<FNV-1a хэш data-dir>`, имя — `instanceMutexName(dataDir)`,
   ключ по каталогу данных → разные `--data-dir` не конфликтуют; при падении процесса мьютекс
@@ -112,12 +124,11 @@
    Windows (скрытое окно `WM_QUERYENDSESSION`/`WM_ENDSESSION`) — чтобы не терять активность при
    выключении/жёстком завершении; событие Shutdown/Sleep из журнала приходит только после
    следующей загрузки.
-2. Telegram-бот (tgbot-cpp v1.14, пин на тег; требует системных Boost/libcurl/OpenSSL —
-   см. `techContext.md`) — отложен до появления сервера; разбор команд и отправка
-   `formatDailyReport(...)` по расписанию/запросу.
-3. Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.
-4. Расширение `--report` (по желанию): список периодов включения,
-   отчёт за диапазон дат.
+2. Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.
+3. Расширение отчёта (по желанию): список периодов включения, отчёт за диапазон дат,
+   дополнительные команды бота.
+4. Если понадобится доставка без VPN/при блокировке Telegram — прокси-настройки или
+   вынесение бота на сервер (long polling из монитора работает через VPN/системный прокси).
 
 ## Активные решения / ограничения
 - Строго следовать `.clinerules/architecture.md`: `domain/` не зависит от

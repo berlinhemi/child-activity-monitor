@@ -1,12 +1,12 @@
 # Architecture Rules
 
 ## Layering
-- src/domain/ : pure data structures (ProcessInfo, ActivityInterval, Session) and 4-5 interfaces. NO WinAPI, NO Telegram
+- src/domain/ : pure data structures (ProcessInfo, ActivityInterval, Session, BotUpdate) and domain interfaces. NO WinAPI, NO Telegram
   Domain is not a layer for its own sake: it is the contract between application and infrastructure.
   Without it application and infrastructure would couple directly and application logic could not be tested without real WinAPI/Telegram.
-- src/application/ : the core. ALL business logic lives here: monitoring loop, statistics aggregation, command parsing.
+- src/application/ : the core. ALL business logic lives here: monitoring loop, statistics aggregation, report building, bot command parsing, scheduling.
   Depends only on domain interfaces. Logic must not be spread across infrastructure.
-- src/infrastructure/ : WinAPI wrappers, JSONL storage, Telegram bot; implements domain interfaces.
+- src/infrastructure/ : WinAPI wrappers, JSONL storage, local time, single-instance guard, Telegram bot (WinHTTP); implements domain interfaces.
   Isolated so every dependency can be swapped for a mock during debugging.
 - No separate providers/ layer: implementations are wired into application in main() (composition root)
 - All source code (main.cpp and the three layers) lives under src/.
@@ -24,6 +24,9 @@
 - IInputMonitor : returns seconds since last input (GetLastInputInfo)
 - ISessionProvider : returns list of Session (boot/shutdown/sleep/resume)
 - IStorage : persistence abstraction
+- ITelegramApi : sendMessage / pollUpdates (Telegram Bot API transport; WinHTTP in infrastructure)
+- IBotStateStore : last scheduled report date persistence
+- ILocalTime : local date/time-of-day, local day/hour UTC ranges, HH:MM formatting
 
 ## Naming
 - Files: PascalCase.h/.cpp
@@ -36,6 +39,6 @@
 - Development/Debug build: console subsystem, debug output goes to console.
 
 ## C++ Standard
-- C++20 (required by tgbot-cpp)
+- C++20 (MSVC /utf-8 for Russian user-facing strings)
 - CMake >= 3.16
 - Windows only (WinAPI), x64

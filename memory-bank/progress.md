@@ -98,6 +98,30 @@
     итого 50 тестов (Debug/Release — 50/50);
   - live (Debug и Release): первый экземпляр работает, второй выходит с кодом 1 и сообщением,
     `--report` во время работы монитора — код 0.
+- Этап 6 (Telegram-бот, транспорт — WinHTTP вместо tgbot-cpp):
+  - решение: tgbot-cpp (Boost/libcurl/OpenSSL/Conan) отклонён в пользу WinHTTP + nlohmann/json —
+    для двух вызовов Bot API (`getUpdates`, `sendMessage`) не нужны тяжёлые зависимости;
+  - domain: `BotUpdate`, `ITelegramApi` (`sendMessage`, `pollUpdates`), `IBotStateStore`,
+    `ILocalTime` (+ `UtcRange`); существующие интерфейсы не менялись;
+  - application: `BotCommandParser` (`/report [ГГГГ-ММ-ДД]`, `/today`, `/help`, суффикс `@bot`,
+    регистронезависимо), `MessageSplitter` (≤4096 байт, по строкам, hard-split по границе UTF-8),
+    `ReportScheduler` (ежедневно в `dailyReportTime` локально, досылка вчерашнего при пропуске,
+    `markSent`), `BotService` (`tick` — poll → команды → плановый отчёт; `run(stop)`; whitelist
+    чатов; ошибки доставки → повтор, дата не отмечается; offset обновляется по update_id+1);
+  - infrastructure: `TelegramConfig` (`telegram.json`: `token`, `allowedChatIds` — число или
+    массив, `dailyReportTime` «HH:MM», дефолт 21:00; нет/битый файл → бот выключен),
+    `WinHttpTelegramApi` (`WinHttpOpen` + AUTOMATIC_PROXY, HTTPS/Schannel, POST form-urlencoded,
+    `winhttp.lib`), `JsonBotStateStore` (`bot-state.json`, атомарная перезапись temp +
+    `MoveFileEx(REPLACE_EXISTING)`), `LocalTime::localTimeOfDay` + `LocalTimeAdapter : ILocalTime`;
+  - `main.cpp`: `--telegram-test`; при валидном `telegram.json` `BotService::run(gStop)` в
+    отдельном `std::thread` (long polling не блокирует мониторинг), join после остановки монитора;
+  - тесты (gtest/gmock, без сети): `BotCommandParserTests`, `MessageSplitterTests`,
+    `ReportSchedulerTests`, `BotServiceTests` (offset, whitelist, справка, плановый отчёт,
+    ретрай, разбиение длинного отчёта, `run`), `TelegramConfigTests`;
+    `tests/FakeLocalTime.h`; итого 82 теста (Debug/Release — 82/82, без предупреждений);
+  - live: `--telegram-test` → тестовое сообщение доставлено в чат; запуск монитора с ботом →
+    плановый отчёт за 2026-12-20 отправлен, `bot-state.json` записан. Замечание: в этом окружении
+    `api.telegram.org` недоступен по TCP без VPN (провайдер режет Telegram) — с включённым VPN работает.
 - Настроен репозиторий: README, `.gitignore` под CMake (+ `build/`), `.clinerules/`.
 - Создан memory bank (`memory-bank/`, 6 файлов).
 - README наполнен описанием приложения (цель, возможности, стек, структура).
@@ -112,16 +136,18 @@
 - [x] JSONL-реализация `IStorage` (`JsonlStorage`, `nlohmann/json`).
 - [x] Текстовый отчёт за день в консоли (`--report [дата]`, `DailyReport`, `LocalTime`),
   включая почасовую разбивку (топ-3 приложений на час, пустые часы пропускаются).
-- [ ] Telegram-бот (tgbot-cpp) для отчётов — отложен: пока нет сервера.
+- [x] Telegram-бот (`WinHttpTelegramApi` + `BotService`): команды `/report [дата]`, `/help`,
+  ежедневный отчёт по расписанию, досылка пропущенного, whitelist чатов, `--telegram-test`.
 - [x] Логика в `application/`: цикл мониторинга (`MonitorService`, `ActivityTracker`), синхронизация
   сессий (`SessionSynchronizer`), агрегация статистики (`ActivityStatistics`).
-- [x] Composition root в `main()`: `--data-dir`/`--report`/`--help`, фоновый цикл `MonitorService::run`,
-  Ctrl+C → `stop` + `flush`; каталог по умолчанию `%APPDATA%\child-activity-monitor`.
+- [x] Composition root в `main()`: `--data-dir`/`--report`/`--help`/`--telegram-test`, фоновый цикл
+  `MonitorService::run`, поток бота, Ctrl+C → `stop` + `flush`; `%APPDATA%\child-activity-monitor`.
 - [x] Защита от второго экземпляра монитора (`SingleInstanceGuard`, именованный мьютекс на
   каталог данных; `--report` разрешён при работающем мониторе).
-- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 50 тестов
-  (`JsonlStorage`, `application`, `LocalTime`, `SingleInstance`).
+- [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 82 теста
+  (`JsonlStorage`, `application`, `LocalTime`, `SingleInstance`, `TelegramConfig`, бот).
 - [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
+- [ ] Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.
 
 ## Известные проблемы / заметки
 - Windows-only проект: в Linux-окружении сборка и запуск невозможны.
@@ -142,6 +168,11 @@
 - Решение: БД не используется, хранение — JSONL-файлы (`JsonlStorage`, `nlohmann/json`).
 - Решение: режим работы — Release без окна (фон), Debug/разработка — консоль с выводом отладки.
 
+- В этом окружении `api.telegram.org` недоступен по TCP без VPN (провайдер режет Telegram);
+  бот работает, когда включён VPN (TUN или системный прокси). Ошибки сети не роняют процесс,
+  отправка планового отчёта повторяется на следующем цикле (дата не отмечается до успеха).
+- Токен бота и `allowedChatIds` лежат в `%APPDATA%\child-activity-monitor\telegram.json`
+  (вне git); токен не логируется.
+
 ## Открытые вопросы
-- Формат и расписание отчётов Telegram.
 - Политика хранения и ретеншн данных.

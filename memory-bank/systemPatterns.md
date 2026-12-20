@@ -40,14 +40,21 @@
   `formatDuration`, `formatDailyReport` — русский текстовый отчёт с секцией «По часам:»
   (подпись `ЧЧ-ЧЧ` из `hourStartUtc`/`hourEndUtc`, топ-3 приложений).
   Локальные границы дня/часов считает `LocalTime` (`infrastructure`) и передаёт в application.
+- Telegram-бот: `BotCommandParser` (`/report [ГГГГ-ММ-ДД]`, `/today`, `/help`, `@bot`-суффикс),
+  `MessageSplitter` (≤4096 байт, по строкам, UTF-8-safe), `ReportScheduler` (due-дата:
+  сегодня после `dailyReportTime`, иначе вчера при пропуске; `markSent`), `BotService`
+  (`tick` = poll → команды → плановый отчёт; `run(stop)`; whitelist чатов; ретраи без
+  `markSent` при ошибке; `offset = update_id + 1`). Bot работает в отдельном потоке из `main`.
 - Тесты — `tests/ApplicationTests`-набор (`application_tests`, gmock): моки интерфейсов domain
-  в `tests/DomainMocks.h` (без `final`, т.к. `NiceMock`/`StrictMock` наследуются от мока).
+  в `tests/DomainMocks.h` (без `final`, т.к. `NiceMock`/`StrictMock` наследуются от мока),
+  `tests/FakeLocalTime.h` — детерминированный `ILocalTime`.
 
 ## Composition root и CLI (`src/main.cpp`)
 - `main.cpp` — единственное место, где связываются реализации: `JsonlStorage`, WinAPI-адаптеры,
   `MonitorService`; `LocalTime` (`infrastructure`) даёт локальные границы дня и `HH:MM`.
 - CLI: `--data-dir <путь>` (по умолчанию `%APPDATA%\child-activity-monitor`),
-  `--report [ГГГГ-ММ-ДД]`, `--help`; без аргументов — фоновый цикл до Ctrl+C (`flush` в конце).
+  `--report [ГГГГ-ММ-ДД]`, `--telegram-test`, `--help`; без аргументов — фоновый цикл до Ctrl+C
+  (`flush` в конце), плюс поток `BotService` при валидном `telegram.json`.
 - Release — GUI-подсистема: для `--report`/`--help` из консоли `AttachConsole` + `freopen(CONOUT$)`,
   только если stdout не перенаправлен; `SetConsoleOutputCP(CP_UTF8)`; `/utf-8` для MSVC.
 
@@ -56,6 +63,10 @@
 - `IInputMonitor` — секунды с последнего ввода (`GetLastInputInfo`).
 - `ISessionProvider` — список `Session` (boot/shutdown/sleep/resume).
 - `IStorage` — абстракция персистентности.
+- `ITelegramApi` — `sendMessage` / `pollUpdates` (транспорт Bot API; в infrastructure — WinHTTP).
+- `IBotStateStore` — дата последнего отправленного планового отчёта (`bot-state.json`).
+- `ILocalTime` — локальная дата/время суток, UTC-границы дня и часов, формат `HH:MM`
+  (реализация — `LocalTimeAdapter` поверх `LocalTime`).
 
 ## Соглашения об именовании
 - Файлы: `PascalCase.h` / `PascalCase.cpp`.

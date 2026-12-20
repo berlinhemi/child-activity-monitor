@@ -9,7 +9,7 @@ Windows-приложение (x64), которое в фоне отслежив�
 и окна были активны, сколько времени ребёнок реально сидел за компьютером (а не просто
 «компьютер включён»), когда компьютер включался, выключался, уходил в сон и просыпался.
 
-## Что умеет (планируемые возможности)
+## Что умеет
 
 - **Мониторинг активности** — периодически фиксирует активный процесс (PID, имя .exe,
   заголовок окна).
@@ -17,7 +17,8 @@ Windows-приложение (x64), которое в фоне отслежив�
   (`GetLastInputInfo`).
 - **Учёт сессий** — фиксирует события загрузки, выключения, сна и пробуждения.
 - **Локальное хранение** — история активности и сессий в JSONL-файлах (JSON Lines), без базы данных.
-- **Отчёты в Telegram** — бот отправляет сводки родителю по запросу или по расписанию.
+- **Отчёты в Telegram** — бот (WinHTTP, Bot API) отправляет сводки родителю по запросу
+  (`/report`) и ежедневно по расписанию.
 
 ## Статус проекта
 
@@ -27,8 +28,9 @@ JSONL-хранилище `JsonlStorage : IStorage` (`nlohmann/json` v3.12.0, ISO
 этап 4 — логика в `src/application/` (цикл мониторинга `MonitorService`/`ActivityTracker`,
 синхронизация сессий `SessionSynchronizer`, агрегация `ActivityStatistics`) и этап 5 —
 composition root в `main.cpp` (фоновый мониторинг + Ctrl+C) и консольный текстовый отчёт
-за день (`--report`), плюс защита от второго экземпляра монитора (`SingleInstanceGuard`).
-Впереди — Telegram-бот (отложен до появления сервера) и ретеншн данных.
+за день (`--report`), защита от второго экземпляра монитора (`SingleInstanceGuard`) и
+Telegram-бот (`WinHttpTelegramApi` + `BotService`: команды, ежедневный отчёт по расписанию).
+Впереди — ретеншн данных.
 
 ## Сборка
 
@@ -63,6 +65,28 @@ child-activity-monitor.exe --data-dir D:\cam-data --report 2026-12-19
 именованный мьютекс `Local\child-activity-monitor-<хэш пути data-dir>`; при аварийном
 завершении процесса ОС освобождает мьютекс сама. `--report` и `--help` разрешены при
 работающем мониторе.
+
+### Telegram-бот
+
+1. Создайте бота в @BotFather (`/newbot`) и получите токен; напишите боту `/start`.
+2. Узнайте `chat_id` родителя (например, через `getUpdates` или @userinfobot).
+3. Положите в каталог данных `%APPDATA%\child-activity-monitor\telegram.json`:
+   ```json
+   { "token": "123456:ABC-DEF...", "allowedChatIds": [178380679], "dailyReportTime": "18:00" }
+   ```
+   `allowedChatIds` — массив или одно число; сообщения от других чатов игнорируются.
+   `dailyReportTime` — локальное время ежедневной отправки отчёта (по умолчанию `21:00`).
+4. Проверьте токен: `child-activity-monitor.exe --telegram-test` (отправит тестовое сообщение).
+5. Запустите монитор: `child-activity-monitor.exe` — бот работает в отдельном потоке
+   (long polling, не блокирует мониторинг).
+
+Команды бота: `/report` — отчёт за сегодня; `/report ГГГГ-ММ-ДД` — за указанный день;
+`/help` — справка. Ежедневный отчёт отправляется один раз в `dailyReportTime`; если ПК был
+выключен — пропущенный отчёт досылается при следующем запуске (`bot-state.json` хранит дату
+последней отправки). Сетевые ошибки не роняют процесс: отправка повторяется на следующем
+цикле. Без `telegram.json` бот выключен. Если `api.telegram.org` недоступен без VPN/прокси,
+бот не сможет доставлять сообщения — включите VPN или системный прокси (WinHTTP использует
+настройки прокси системы).
 
 Пример отчёта:
 
@@ -105,14 +129,16 @@ ctest --test-dir build -C Debug --output-on-failure
 - C++20, CMake >= 3.16
 - Windows x64 (WinAPI)
 - Хранение — JSONL-файлы (`nlohmann/json` v3.12.0 через CMake FetchContent, пин на тег)
-- Telegram-бот — tgbot-cpp v1.14 (пин на тег; требует системных Boost headers, libcurl и TLS-бэкенда OpenSSL/Schannel, штатно ставится через Conan 2 — не чистый FetchContent)
+- Telegram-бот — Telegram Bot API напрямую через WinHTTP (TLS Schannel, `winhttp.lib` из Windows SDK)
+  + `nlohmann/json`; без tgbot-cpp/Boost/libcurl/OpenSSL (tgbot-cpp отклонён: тяжёлые системные
+  зависимости ради двух вызовов — `getUpdates` и `sendMessage`)
 
 ## Структура
 
 - `src/main.cpp` — точка входа (composition root)
 - `src/domain/` — структуры (`ProcessInfo`, `ActivityInterval`, `Session`) и интерфейсы
   (`IProcessMonitor`, `IInputMonitor`, `ISessionProvider`, `IStorage`)
-- `src/application/` — вся логика: цикл мониторинга, агрегация статистики, разбор команд
+- `src/application/` — вся логика: цикл мониторинга, агрегация статистики, отчёты, разбор команд бота
 - `src/infrastructure/` — WinAPI-адаптеры, JSONL-хранилище, `SingleInstanceGuard`,
   Telegram-бот; изолированы, чтобы при отладке подменяться на моки
 
@@ -122,5 +148,4 @@ ctest --test-dir build -C Debug --output-on-failure
 
 ## Открытые вопросы
 
-- Формат и расписание отчётов в Telegram.
 - Политика хранения и очистки данных (retention).

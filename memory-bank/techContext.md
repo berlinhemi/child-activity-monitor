@@ -6,9 +6,9 @@
 - Платформа: Windows только, x64 (WinAPI).
 - Персистентность: JSONL-файлы (JSON Lines), библиотека `nlohmann/json` v3.12.0
   (header-only, через CMake FetchContent с пином на тег).
-- Telegram-бот: tgbot-cpp v1.14 (обуславливает требование C++20); требует системных
-  Boost (headers), libcurl и TLS-бэкенда (OpenSSL/Schannel) — см. «Системные зависимости
-  tgbot-cpp» ниже, чистым FetchContent не собирается.
+- Telegram-бот: **WinHTTP + `nlohmann/json`** (без внешних зависимостей — `winhttp.lib` из Windows SDK,
+  TLS через Schannel). `tgbot-cpp` v1.14 **отклонён**: требует Boost headers, libcurl, TLS-бэкенд и
+  Conan 2 ради двух вызовов Bot API (`getUpdates`, `sendMessage`) — см. историческую справку ниже.
 - IDE: VS Code (в `.gitignore` также шаблоны CLion/JetBrains).
 
 ## Ограничения
@@ -25,8 +25,8 @@
   - `nlohmann/json` — тег **`v3.12.0`**, репозиторий `https://github.com/nlohmann/json`
     (header-only; подключён через `FetchContent` в `CMakeLists.txt`, линкуется в
     `infrastructure` как `nlohmann_json::nlohmann_json`).
-  - `tgbot-cpp` — тег **`v1.14`**, репозиторий `https://github.com/reo7sp/tgbot-cpp`
-    (этап 5, Telegram-бот). `GIT_TAG v1.14`.
+  - `tgbot-cpp` — тег `v1.14` **не используется** (отклонён в пользу WinHTTP, см. выше);
+    историческая справка о его системных зависимостях сохранена ниже.
   - `googletest` — тег **`v1.18.0`**, репозиторий `https://github.com/google/googletest`
     (только при `BUILD_TESTING`, FetchContent с `GIT_SHALLOW TRUE`,
     `gtest_force_shared_crt ON` для MSVC; подключён, используется в `tests/`).
@@ -34,7 +34,7 @@
   (никаких плавающих ссылок); при обновлении версии тег меняется синхронно в `CMakeLists.txt`
   и в этом файле.
 
-## Системные зависимости tgbot-cpp (этап 5)
+## Системные зависимости tgbot-cpp (историческая справка; tgbot-cpp не используется)
 - `tgbot-cpp` **нельзя собрать «чистым» FetchContent**: его `CMakeLists.txt` делает
   `find_package(Boost 1.65.1 REQUIRED)`, `find_package(CURL 7.58.0 REQUIRED)`,
   `find_package(nlohmann_json 3.7.3 REQUIRED)`, `find_package(Threads REQUIRED)`
@@ -84,16 +84,30 @@
 
 ## Текущее состояние репозитория
 - Файлы: `README.md`, `.gitignore`, `CMakeLists.txt`, `tests/` (`CMakeLists.txt`,
-  `JsonlStorageTests.cpp`, `LocalTimeTests.cpp`, `SingleInstanceTests.cpp`, `DomainMocks.h`,
-  `TestSupport.h`, `ActivityTrackerTests.cpp`, `SessionSynchronizerTests.cpp`,
-  `ActivityStatisticsTests.cpp`, `MonitorServiceTests.cpp`, `DailyReportTests.cpp`),
-  `src/main.cpp` (composition root + CLI),
-  `.clinerules/*`, `memory-bank/*`, `src/domain/*` (3 структуры + 4 интерфейса),
+  `JsonlStorageTests.cpp`, `LocalTimeTests.cpp`, `SingleInstanceTests.cpp`, `TelegramConfigTests.cpp`,
+  `DomainMocks.h`, `FakeLocalTime.h`, `TestSupport.h`, `ActivityTrackerTests.cpp`,
+  `SessionSynchronizerTests.cpp`, `ActivityStatisticsTests.cpp`, `MonitorServiceTests.cpp`,
+  `DailyReportTests.cpp`, `BotCommandParserTests.cpp`, `MessageSplitterTests.cpp`,
+  `ReportSchedulerTests.cpp`, `BotServiceTests.cpp`), `src/main.cpp` (composition root + CLI),
+  `.clinerules/*`, `memory-bank/*`, `src/domain/*` (4 структуры + 7 интерфейсов),
   `src/application/*` (`ActivityTracker`, `SessionSynchronizer`, `ActivityStatistics`,
-  `MonitorService`, `MonitorConfig`, `DailyReport`), `src/infrastructure/*` (WinAPI-адаптеры,
-  `JsonlStorage`, `LocalTime`, `SingleInstanceGuard`). Весь исходный код — под `src/`.
-- MSVC: `/utf-8` (русские строки отчёта/CLI); Release — без консоли, `--report` работает через
-  `AttachConsole` + перенаправление или `CONOUT$`.
+  `MonitorService`, `MonitorConfig`, `DailyReport`, `BotCommandParser`, `MessageSplitter`,
+  `ReportScheduler`, `BotService`), `src/infrastructure/*` (WinAPI-адаптеры, `JsonlStorage`,
+  `LocalTime` + `LocalTimeAdapter`, `SingleInstanceGuard`, `TelegramConfig`, `JsonBotStateStore`,
+  `WinHttpTelegramApi`). Весь исходный код — под `src/`.
+- MSVC: `/utf-8` (русские строки отчёта/CLI); Release — без консоли, `--report`/`--help`/
+  `--telegram-test` работают через `AttachConsole` + перенаправление или `CONOUT$`.
+- Сборка линкует `winhttp` в `infrastructure`; все тесты — 82 (Debug/Release).
+
+## Telegram-бот (этап 6)
+- Конфиг: `%APPDATA%\child-activity-monitor\telegram.json` (`token`, `allowedChatIds` — число
+  или массив, `dailyReportTime` «HH:MM» локально, дефолт 21:00); состояние —
+  `bot-state.json` (`{"lastScheduledReportDate":"YYYY-MM-DD"}`, атомарная перезапись).
+- `WinHttpTelegramApi` — POST form-urlencoded к `https://api.telegram.org/bot<token>/<method>`
+  (`WinHttpOpen` с `WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`, `WINHTTP_FLAG_SECURE`, таймауты
+  сессии; receive timeout getUpdates = timeout + 15 с); токен не логируется.
+- В окружении разработчика `api.telegram.org` недоступен по TCP без VPN — live-проверка
+  выполнялась с включённым VPN (успешно); при недоступности сети бот повторяет попытки.
 
 ## Инфраструктурные адаптеры (этап 2)
 - Цель CMake `infrastructure` (STATIC, `/W4 /permissive-`, `WIN32_LEAN_AND_MEAN`, `NOMINMAX`),
