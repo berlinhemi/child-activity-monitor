@@ -59,7 +59,7 @@ std::string BotService::buildReportText(std::chrono::year_month_day localDate,
     }
     const DailyReport report =
         buildDailyReport(storage_, localDate, range.startUtc, range.endUtc, now, slots);
-    return formatDailyReport(report, [this](TimePoint timePoint) {
+    return formatHourlyReport(report, [this](TimePoint timePoint) {
         return localTime_.formatClock(timePoint);
     });
 }

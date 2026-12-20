@@ -267,4 +267,56 @@ TEST(DailyReportFormatTest, RendersHourlyTopThreeOnly) {
               "  (нет событий)\n");
 }
 
+TEST(DailyReportFormatTest, RendersHourlyOnlyReportForTelegram) {
+    DailyReport report;
+    report.date = kLocalDate;
+    report.totalOn = std::chrono::minutes{312};
+    report.activity.totalActive = std::chrono::minutes{70};
+    report.activity.processes = {{"notepad.exe", std::chrono::minutes{90}}};
+    report.sessions = {{utcAt(8, 0), SessionEvent::Boot}};
+    report.hours = {
+        {utcAt(9, 0), utcAt(10, 0),
+         ActivitySummary{std::chrono::minutes{60},
+                         {{"alpha.exe", std::chrono::minutes{30}},
+                          {"beta.exe", std::chrono::minutes{15}},
+                          {"gamma.exe", std::chrono::minutes{10}},
+                          {"delta.exe", std::chrono::minutes{5}}}}},
+        {utcAt(22, 0), utcAt(23, 0),
+         ActivitySummary{std::chrono::minutes{10}, {{"firefox.exe", std::chrono::minutes{10}}}}},
+    };
+
+    const auto formatClock = [](std::chrono::system_clock::time_point tp) {
+        if (tp == utcAt(9, 0)) {
+            return std::string{"09:00"};
+        }
+        if (tp == utcAt(10, 0)) {
+            return std::string{"10:00"};
+        }
+        if (tp == utcAt(22, 0)) {
+            return std::string{"22:00"};
+        }
+        return std::string{"23:00"};
+    };
+
+    EXPECT_EQ(formatHourlyReport(report, formatClock),
+              "Отчёт за 2026-12-19\n"
+              "По часам:\n"
+              "  09-10  alpha.exe — 30 мин; beta.exe — 15 мин; gamma.exe — 10 мин\n"
+              "  22-23  firefox.exe — 10 мин\n");
+}
+
+TEST(DailyReportFormatTest, RendersHourlyOnlyReportWithoutActivity) {
+    DailyReport report;
+    report.date = kLocalDate;
+    report.totalOn = std::chrono::minutes{30};
+    report.sessions = {{utcAt(8, 0), SessionEvent::Boot}};
+
+    const auto formatClock = [](std::chrono::system_clock::time_point) { return std::string{}; };
+
+    EXPECT_EQ(formatHourlyReport(report, formatClock),
+              "Отчёт за 2026-12-19\n"
+              "По часам:\n"
+              "  (нет активности)\n");
+}
+
 } // namespace

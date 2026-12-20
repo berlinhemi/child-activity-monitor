@@ -28,11 +28,8 @@ const std::chrono::year_month_day kToday =
     std::chrono::year{2026} / std::chrono::month{12} / std::chrono::day{19};
 const std::string kEmptyReportFor19 =
     "Отчёт за 2026-12-19\n"
-    "Компьютер включён: 0 мин\n"
-    "Активное время: 0 мин\n"
-    "  (нет данных)\n"
-    "Сессии:\n"
-    "  (нет событий)\n";
+    "По часам:\n"
+    "  (нет активности)\n";
 
 class BotServiceTest : public ::testing::Test {
 protected:
@@ -134,12 +131,20 @@ TEST_F(BotServiceTest, FailedScheduledDeliveryIsRetriedAndNotMarked) {
 }
 
 TEST_F(BotServiceTest, SplitsLongReportIntoTelegramSizedChunks) {
+    // Telegram report keeps only hourly stats (top-3 apps per hour); to exceed
+    // 4096 bytes we fill all 24 hours with three long-named apps each.
+    std::string longName[3];
+    for (int p = 0; p < 3; ++p) {
+        longName[p] = "very_long_application_name_" + std::string(70, static_cast<char>('a' + p)) +
+                      ".exe";
+    }
     std::vector<ActivityInterval> intervals;
-    intervals.reserve(400);
-    for (int i = 0; i < 400; ++i) {
-        intervals.push_back(ActivityInterval{
-            utcAt(10, 0), utcAt(10, 1),
-            ProcessInfo{static_cast<std::uint32_t>(i), "app" + std::to_string(i) + ".exe", "w"}});
+    for (int hour = 0; hour < 24; ++hour) {
+        for (int p = 0; p < 3; ++p) {
+            intervals.push_back(ActivityInterval{
+                utcAt(hour, 0), utcAt(hour, 3 - p),
+                ProcessInfo{static_cast<std::uint32_t>(hour * 3 + p), longName[p], "w"}});
+        }
     }
     ON_CALL(storage_, loadActivityIntervals(_)).WillByDefault(Return(intervals));
     ON_CALL(api_, pollUpdates(0, _))
@@ -162,10 +167,14 @@ TEST_F(BotServiceTest, SplitsLongReportIntoTelegramSizedChunks) {
         EXPECT_FALSE(chunk.empty());
         joined += chunk;
     }
-    EXPECT_EQ(joined.rfind("Отчёт за 2026-12-19", 0), 0u);
-    EXPECT_NE(joined.find("app0.exe"), std::string::npos);
-    EXPECT_NE(joined.find("app399.exe"), std::string::npos);
-    EXPECT_NE(joined.find("(нет событий)"), std::string::npos);
+    EXPECT_EQ(joined.rfind("Отчёт за 2026-12-19\nПо часам:\n", 0), 0u);
+    EXPECT_NE(joined.find("00-01"), std::string::npos);
+    EXPECT_NE(joined.find("23-00"), std::string::npos);
+    EXPECT_NE(joined.find(longName[0]), std::string::npos);
+    EXPECT_NE(joined.find(longName[2]), std::string::npos);
+    // Telegram report contains hourly stats only (no totals / sessions).
+    EXPECT_EQ(joined.find("Компьютер включён"), std::string::npos);
+    EXPECT_EQ(joined.find("Сессии:"), std::string::npos);
 }
 
 TEST_F(BotServiceTest, RunLoopsUntilStopFlag) {

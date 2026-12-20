@@ -63,4 +63,10 @@ std::string formatDailyReport(
     const DailyReport& report,
     const std::function<std::string(std::chrono::system_clock::time_point)>& formatClock);
 
+/// Renders a compact report with only the per-hour statistics (date header plus
+/// the "По часам:" section, top-3 apps per hour). Used for Telegram delivery.
+std::string formatHourlyReport(
+    const DailyReport& report,
+    const std::function<std::string(std::chrono::system_clock::time_point)>& formatClock);
+
 } // namespace childmonitor::application

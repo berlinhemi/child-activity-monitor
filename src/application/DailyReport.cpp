@@ -80,6 +80,28 @@ std::chrono::seconds totalOnTime(const std::vector<domain::Session>& sortedSessi
     return std::chrono::duration_cast<std::chrono::seconds>(total);
 }
 
+/// Appends the "По часам:" section: `ЧЧ-ЧЧ  app — time; app — time` (top-3 apps).
+void appendHourlySection(std::string& text, const DailyReport& report,
+                         const std::function<std::string(TimePoint)>& formatClock) {
+    text += "По часам:\n";
+    if (report.hours.empty()) {
+        text += "  (нет активности)\n";
+        return;
+    }
+    for (const auto& hour : report.hours) {
+        const std::string from = formatClock(hour.hourStartUtc).substr(0, 2);
+        const std::string to = formatClock(hour.hourEndUtc).substr(0, 2);
+        text += "  " + from + "-" + to;
+        const std::size_t shown = std::min<std::size_t>(3, hour.activity.processes.size());
+        for (std::size_t i = 0; i < shown; ++i) {
+            const auto& usage = hour.activity.processes[i];
+            text += (i == 0 ? "  " : "; ");
+            text += usage.exeName + " — " + formatDuration(usage.total);
+        }
+        text += "\n";
+    }
+}
+
 } // namespace
 
 DailyReport buildDailyReport(domain::IStorage& storage,
@@ -182,19 +204,7 @@ std::string formatDailyReport(
         }
     }
     if (!report.hours.empty()) {
-        text += "По часам:\n";
-        for (const auto& hour : report.hours) {
-            const std::string from = formatClock(hour.hourStartUtc).substr(0, 2);
-            const std::string to = formatClock(hour.hourEndUtc).substr(0, 2);
-            text += "  " + from + "-" + to;
-            const std::size_t shown = std::min<std::size_t>(3, hour.activity.processes.size());
-            for (std::size_t i = 0; i < shown; ++i) {
-                const auto& usage = hour.activity.processes[i];
-                text += (i == 0 ? "  " : "; ");
-                text += usage.exeName + " — " + formatDuration(usage.total);
-            }
-            text += "\n";
-        }
+        appendHourlySection(text, report, formatClock);
     }
     text += "Сессии:\n";
     if (report.sessions.empty()) {
@@ -205,6 +215,13 @@ std::string formatDailyReport(
                     sessionEventLabel(session.event) + "\n";
         }
     }
+    return text;
+}
+
+std::string formatHourlyReport(const DailyReport& report,
+                               const std::function<std::string(TimePoint)>& formatClock) {
+    std::string text = "Отчёт за " + formatDate(report.date) + "\n";
+    appendHourlySection(text, report, formatClock);
     return text;
 }
 
