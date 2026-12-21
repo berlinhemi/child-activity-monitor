@@ -11,7 +11,9 @@ MonitorService::MonitorService(domain::IProcessMonitor& processMonitor,
                                domain::IStorage& storage,
                                MonitorConfig config,
                                Clock clock,
-                               Sleeper sleeper)
+                               Sleeper sleeper,
+                               domain::IStorageRetention* retention,
+                               std::chrono::days retentionDays)
     : config_(config),
       tracker_(processMonitor, inputMonitor, storage, config.idleThreshold),
       synchronizer_(sessionProvider, storage),
@@ -19,12 +21,26 @@ MonitorService::MonitorService(domain::IProcessMonitor& processMonitor,
       sleeper_(sleeper ? std::move(sleeper)
                        : Sleeper{[](std::chrono::seconds duration) {
                              std::this_thread::sleep_for(duration);
-                         }}) {}
+                         }}),
+      retention_(retention),
+      retentionDays_(retentionDays) {}
 
 void MonitorService::tick() {
     const TimePoint now = clock_();
+    std::optional<TimePoint> cutoff;
+    if (retention_ != nullptr && retentionDays_.count() > 0) {
+        const TimePoint oldestKeptDay =
+            std::chrono::floor<std::chrono::days>(now) - (retentionDays_ - std::chrono::days{1});
+        cutoff = oldestKeptDay;
+        const std::chrono::year_month_day cutoffDate{
+            std::chrono::floor<std::chrono::days>(oldestKeptDay)};
+        if (!lastRetentionDate_ || *lastRetentionDate_ != cutoffDate) {
+            retention_->pruneBefore(oldestKeptDay);
+            lastRetentionDate_ = cutoffDate;
+        }
+    }
     if (!lastSessionSync_ || now - *lastSessionSync_ >= config_.sessionSyncInterval) {
-        synchronizer_.synchronize();
+        synchronizer_.synchronize(cutoff);
         lastSessionSync_ = now;
     }
     tracker_.sample(now);

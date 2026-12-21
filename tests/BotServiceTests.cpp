@@ -26,6 +26,8 @@ using ::testing::Return;
 const std::string kChat = "178380679";
 const std::chrono::year_month_day kToday =
     std::chrono::year{2026} / std::chrono::month{12} / std::chrono::day{19};
+const std::chrono::year_month_day kYesterday =
+    std::chrono::year{2026} / std::chrono::month{12} / std::chrono::day{18};
 const std::string kEmptyReportFor19 =
     "Отчёт за 2026-12-19\n"
     "По часам:\n"
@@ -37,16 +39,20 @@ protected:
         ON_CALL(storage_, loadActivityIntervals(_))
             .WillByDefault(Return(std::vector<ActivityInterval>{}));
         ON_CALL(storage_, loadSessions()).WillByDefault(Return(std::vector<Session>{}));
-        ON_CALL(state_, lastScheduledReportDate()).WillByDefault(Return(kToday));
+        ON_CALL(state_, lastScheduledReport())
+            .WillByDefault(Return(std::optional<ScheduledReportMark>{
+                ScheduledReportMark{kToday, std::chrono::hours{21}}}));
         ON_CALL(api_, pollUpdates(_, _)).WillByDefault(Return(std::vector<BotUpdate>{}));
         ON_CALL(api_, sendMessage(_, _)).WillByDefault(Return(true));
     }
 
     BotService makeService(std::vector<std::string> chats = {kChat},
-                           std::chrono::seconds dailyTime = std::chrono::hours{21},
-                           BotService::Sleeper sleeper = BotService::Sleeper{}) {
-        return BotService(api_, storage_, state_, localTime_, std::move(chats), dailyTime,
-                          [this] { return now_; }, std::move(sleeper));
+                           ReportSchedule schedule = ReportSchedule{{std::chrono::hours{21}}},
+                           BotService::Sleeper sleeper = BotService::Sleeper{},
+                           std::size_t topApps = 3) {
+        return BotService(api_, storage_, state_, localTime_, std::move(chats),
+                          std::move(schedule), topApps, [this] { return now_; },
+                          std::move(sleeper));
     }
 
     NiceMock<MockTelegramApi> api_;
@@ -104,12 +110,14 @@ TEST_F(BotServiceTest, IgnoresPlainTextAndAdvancesOffset) {
 }
 
 TEST_F(BotServiceTest, SendsScheduledReportToAllChatsOnce) {
-    ON_CALL(state_, lastScheduledReportDate()).WillByDefault(Return(std::nullopt));
+    const ScheduledReportMark dueMark{kToday, std::chrono::hours{21}};
+    ON_CALL(state_, lastScheduledReport())
+        .WillByDefault(Return(std::optional<ScheduledReportMark>{}));
     now_ = utcAt(21, 0);
 
     EXPECT_CALL(api_, sendMessage("111", kEmptyReportFor19)).Times(1);
     EXPECT_CALL(api_, sendMessage("222", kEmptyReportFor19)).Times(1);
-    EXPECT_CALL(state_, setLastScheduledReportDate(kToday)).Times(1);
+    EXPECT_CALL(state_, setLastScheduledReport(dueMark)).Times(1);
 
     auto service = makeService({"111", "222"});
     service.tick();
@@ -117,16 +125,60 @@ TEST_F(BotServiceTest, SendsScheduledReportToAllChatsOnce) {
 }
 
 TEST_F(BotServiceTest, FailedScheduledDeliveryIsRetriedAndNotMarked) {
-    ON_CALL(state_, lastScheduledReportDate()).WillByDefault(Return(std::nullopt));
+    const ScheduledReportMark dueMark{kToday, std::chrono::hours{21}};
+    ON_CALL(state_, lastScheduledReport())
+        .WillByDefault(Return(std::optional<ScheduledReportMark>{}));
     now_ = utcAt(21, 0);
 
     EXPECT_CALL(api_, sendMessage(kChat, kEmptyReportFor19))
         .WillOnce(Return(false))
         .WillOnce(Return(true));
-    EXPECT_CALL(state_, setLastScheduledReportDate(kToday)).Times(1);
+    EXPECT_CALL(state_, setLastScheduledReport(dueMark)).Times(1);
 
     auto service = makeService();
     service.tick();
+    service.tick();
+}
+
+TEST_F(BotServiceTest, SendsReportAtEachScheduledSlot) {
+    const std::chrono::year_month_day kMorning =
+        std::chrono::year{2026} / std::chrono::month{12} / std::chrono::day{19};
+    ON_CALL(state_, lastScheduledReport())
+        .WillByDefault(Return(std::optional<ScheduledReportMark>{
+            ScheduledReportMark{kYesterday, std::chrono::hours{21}}}));
+
+    EXPECT_CALL(state_, setLastScheduledReport(ScheduledReportMark{kMorning, std::chrono::hours{9}}))
+        .Times(1);
+    EXPECT_CALL(state_, setLastScheduledReport(ScheduledReportMark{kMorning, std::chrono::hours{21}}))
+        .Times(1);
+
+    auto service = makeService({kChat}, ReportSchedule{{std::chrono::hours{9}, std::chrono::hours{21}}});
+    now_ = utcAt(10, 0);
+    service.tick();
+    service.tick(); // same slot, nothing new
+    now_ = utcAt(21, 30);
+    service.tick();
+}
+
+TEST_F(BotServiceTest, TopAppsLimitIsConfigurable) {
+    const auto intervals = std::vector<ActivityInterval>{
+        {utcAt(0, 0), utcAt(0, 10), ProcessInfo{1, "alpha.exe", "a"}},
+        {utcAt(0, 10), utcAt(0, 18), ProcessInfo{2, "beta.exe", "b"}},
+        {utcAt(0, 18), utcAt(0, 24), ProcessInfo{3, "gamma.exe", "c"}},
+    };
+    ON_CALL(storage_, loadActivityIntervals(std::chrono::year{2026} / std::chrono::December / 19))
+        .WillByDefault(Return(intervals));
+    ON_CALL(api_, pollUpdates(0, _))
+        .WillByDefault(Return(std::vector<BotUpdate>{{1, kChat, "/report"}}));
+
+    EXPECT_CALL(api_, sendMessage(kChat,
+                                  "Отчёт за 2026-12-19\n"
+                                  "По часам:\n"
+                                  "  00-01  alpha.exe — 10 мин\n"))
+        .Times(1);
+
+    auto service = makeService({kChat}, ReportSchedule{{std::chrono::hours{21}}},
+                               BotService::Sleeper{}, /*topApps=*/1);
     service.tick();
 }
 
@@ -180,12 +232,12 @@ TEST_F(BotServiceTest, SplitsLongReportIntoTelegramSizedChunks) {
 TEST_F(BotServiceTest, RunLoopsUntilStopFlag) {
     std::atomic<bool> stop{false};
     int sleeps = 0;
-    auto service = makeService(
-        {kChat}, std::chrono::hours{21}, [&stop, &sleeps](std::chrono::seconds) {
-            if (++sleeps == 2) {
-                stop.store(true);
-            }
-        });
+    auto service = makeService({kChat}, ReportSchedule{{std::chrono::hours{21}}},
+                               [&stop, &sleeps](std::chrono::seconds) {
+                                   if (++sleeps == 2) {
+                                       stop.store(true);
+                                   }
+                               });
 
     EXPECT_CALL(api_, pollUpdates(_, _)).Times(2);
     service.run(stop);

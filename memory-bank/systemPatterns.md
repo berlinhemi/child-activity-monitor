@@ -27,26 +27,38 @@
   (новый начинается в тот же момент), при простое ≥ `idleThreshold` (конец — момент последнего
   ввода, с клампом к старту), при отсутствии foreground-окна и по `flush()`; нулевые не пишутся.
 - `SessionSynchronizer` — идемпотентный перенос `ISessionProvider → IStorage` по ключу
-  `(timestamp, event)`.
+  `(timestamp, event)`; `synchronize(cutoffUtc = nullopt)` пропускает события провайдера
+  старше cutoff (ретеншн-окно), чтобы очищенные сессии не импортировались заново.
 - `ActivityStatistics` — `summarizeActivity(intervals[, from, to))` → `ActivitySummary`
   (`totalActive`, `processes` по `exeName`: время desc, имя asc; клип к диапазону).
-- `MonitorService` — цикл: `tick()` (синк сессий, когда `sessionSyncInterval` истёк, затем сэмпл),
+- `MonitorService` — цикл: `tick()` (ретеншн: при переданном `IStorageRetention` prune на первом
+  тике и раз в UTC-день, cutoff = начало UTC-дня `today − (retentionDays−1)`, дефолт 7 дней;
+  синк сессий, когда `sessionSyncInterval` истёк, с тем же cutoff; затем сэмпл),
   `run(stop)` (цикл + `flush()` при остановке), `syncSessions()`. `Clock`/`Sleeper` — `std::function`
   с дефолтами (`system_clock::now` / `sleep_for`), инъекция для тестов без реального сна.
-- `MonitorConfig` — `sampleInterval` (5 с), `idleThreshold` (60 с), `sessionSyncInterval` (300 с).
+- `MonitorConfig` — `sampleInterval` (5 с), `idleThreshold` (60 с), `sessionSyncInterval` (300 с);
+  compile-time (файла конфигурации мониторинга нет).
 - `DailyReport` — `buildDailyReport(storage, localDate, fromUtc, toUtc, now, hourSlots = {})` →
   `DailyReport` (`date`, `totalOn` из сессий Boot/Resume→Shutdown/Sleep с обрезкой по дню,
   `activity` с клипом, `hours` — по `HourSlot` с `totalActive > 0`, `sessions` дня);
   `formatDuration`, `formatDailyReport` — русский текстовый отчёт с секцией «По часам:»
   (подпись `ЧЧ-ЧЧ` из `hourStartUtc`/`hourEndUtc`, топ-3 приложений);
-  `formatHourlyReport` — компактный вариант для Telegram: заголовок «Отчёт за дату» + только
-  секция «По часам:» (общая `appendHourlySection`; пусто → «(нет активности)»).
+  `formatHourlyReport(report, formatClock, topApps = 3)` — компактный вариант для Telegram:
+  заголовок «Отчёт за дату» + только секция «По часам:» (общая `appendHourlySection` с
+  параметром `topApps`; пусто → «(нет активности)»).
   Локальные границы дня/часов считает `LocalTime` (`infrastructure`) и передаёт в application.
 - Telegram-бот: `BotCommandParser` (`/report [ГГГГ-ММ-ДД]`, `/today`, `/help`, `@bot`-суффикс),
-  `MessageSplitter` (≤4096 байт, по строкам, UTF-8-safe), `ReportScheduler` (due-дата:
-  сегодня после `dailyReportTime`, иначе вчера при пропуске; `markSent`), `BotService`
-  (`tick` = poll → команды → плановый отчёт; `run(stop)`; whitelist чатов; ретраи без
-  `markSent` при ошибке; `offset = update_id + 1`). Bot работает в отдельном потоке из `main`.
+  `MessageSplitter` (≤4096 байт, по строкам, UTF-8-safe), `ReportScheduler` (расписание
+  `ReportSchedule` — локальные времена суток; `dueReport(now)` → самый свежий слот ≤ now среди
+  сегодня/вчера, не покрытый последней отправкой; догон пропущенного слота вчера; `markSent`
+  по `ScheduledReportMark {reportDate, slotTime}`), `BotService` (`tick` = poll → команды →
+  плановый отчёт; `run(stop)`; whitelist чатов; ретраи без `markSent` при ошибке;
+  `offset = update_id + 1`; `topAppsPerHour` для отчёта). Bot работает в отдельном потоке из `main`.
+- Ретеншн (7 дней): `domain::IStorageRetention::pruneBefore(cutoffUtc)` реализован в
+  `JsonlStorage` (удаление `activity-YYYY-MM-DD.jsonl` с UTC-датой < даты cutoff; атомарная
+  перезапись `sessions.jsonl` temp + `MoveFileEx(MOVEFILE_REPLACE_EXISTING)` с событиями
+  `timestamp >= cutoffUtc`, битые строки отбрасываются; при занятом файле — best-effort,
+  повтор на следующем дне). Вызывает `MonitorService`.
 - Тесты — `tests/ApplicationTests`-набор (`application_tests`, gmock): моки интерфейсов domain
   в `tests/DomainMocks.h` (без `final`, т.к. `NiceMock`/`StrictMock` наследуются от мока),
   `tests/FakeLocalTime.h` — детерминированный `ILocalTime`.
@@ -65,8 +77,10 @@
 - `IInputMonitor` — секунды с последнего ввода (`GetLastInputInfo`).
 - `ISessionProvider` — список `Session` (boot/shutdown/sleep/resume).
 - `IStorage` — абстракция персистентности.
+- `IStorageRetention` — ретеншн-очистка хранилища (`pruneBefore(cutoffUtc)`).
 - `ITelegramApi` — `sendMessage` / `pollUpdates` (транспорт Bot API; в infrastructure — WinHTTP).
-- `IBotStateStore` — дата последнего отправленного планового отчёта (`bot-state.json`).
+- `IBotStateStore` — `ScheduledReportMark {reportDate, slotTime}` последнего отправленного
+  планового отчёта (`bot-state.json`; старый формат с датой читается).
 - `ILocalTime` — локальная дата/время суток, UTC-границы дня и часов, формат `HH:MM`
   (реализация — `LocalTimeAdapter` поверх `LocalTime`).
 
@@ -112,6 +126,8 @@
   битые и неполные строки (оборванный хвост при аварии), невалидный UTF-8 в `dump`
   заменяется. Атомарная замена (temp + `MoveFileEx(..., MOVEFILE_REPLACE_EXISTING)`)
   остаётся правилом для полной перезаписи файлов (ретеншн/компакция — TBD).
-- Ретеншн: старые дневные файлы удаляются по политике (TBD).
+- Ретеншн: 7 календарных UTC-дней (сегодня + 6 предыдущих) — `IStorageRetention::pruneBefore`
+  в `JsonlStorage`, вызывается `MonitorService` на первом тике и раз в UTC-день; `SessionSynchronizer`
+  не импортирует события старше cutoff. Отчёт за дату старше 7 дней — пустой.
 - Реализация: `JsonlStorage : IStorage` в слое infrastructure; тесты — `tests/JsonlStorageTests.cpp`
   (GoogleTest, `BUILD_TESTING`, CTest).

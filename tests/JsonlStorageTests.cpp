@@ -198,4 +198,72 @@ TEST_F(JsonlStorageTest, AppendsToExistingContent) {
     EXPECT_EQ(loaded[1], other);
 }
 
+TEST_F(JsonlStorageTest, PruneBeforeDeletesOldActivityFilesAndKeepsRecent) {
+    JsonlStorage storage(dir_);
+
+    const ActivityInterval oldInterval{utcPoint(2026, 12, 1, 9, 0, 0),
+                                       utcPoint(2026, 12, 1, 9, 30, 0),
+                                       ProcessInfo{1, "old.exe", "Old"}};
+    const ActivityInterval midInterval{utcPoint(2026, 12, 10, 9, 0, 0),
+                                       utcPoint(2026, 12, 10, 9, 30, 0),
+                                       ProcessInfo{2, "mid.exe", "Mid"}};
+    const ActivityInterval recentInterval{utcPoint(2026, 12, 19, 9, 0, 0),
+                                          utcPoint(2026, 12, 19, 9, 30, 0),
+                                          ProcessInfo{3, "new.exe", "New"}};
+    storage.appendActivityInterval(oldInterval);
+    storage.appendActivityInterval(midInterval);
+    storage.appendActivityInterval(recentInterval);
+    {
+        std::ofstream out(dir_ / "notes.txt", std::ios::binary);
+        out << "keep me\n";
+    }
+
+    storage.pruneBefore(utcPoint(2026, 12, 13, 0, 0, 0));
+
+    EXPECT_FALSE(std::filesystem::exists(dir_ / "activity-2026-12-01.jsonl"));
+    EXPECT_FALSE(std::filesystem::exists(dir_ / "activity-2026-12-10.jsonl"));
+    EXPECT_TRUE(std::filesystem::exists(dir_ / "activity-2026-12-19.jsonl"));
+    EXPECT_TRUE(std::filesystem::exists(dir_ / "notes.txt"));
+    const auto kept =
+        storage.loadActivityIntervals(std::chrono::year{2026} / std::chrono::December / 19);
+    ASSERT_EQ(kept.size(), 1u);
+    EXPECT_EQ(kept[0], recentInterval);
+}
+
+TEST_F(JsonlStorageTest, PruneBeforeFiltersSessionsAtomically) {
+    JsonlStorage storage(dir_);
+
+    const Session oldBoot{utcPoint(2026, 12, 1, 8, 0, 0), SessionEvent::Boot};
+    const Session keptSleep{utcPoint(2026, 12, 13, 0, 0, 0), SessionEvent::Sleep};
+    const Session keptResume{utcPoint(2026, 12, 19, 8, 0, 0), SessionEvent::Resume};
+    storage.appendSession(oldBoot);
+    storage.appendSession(keptSleep);
+    storage.appendSession(keptResume);
+
+    storage.pruneBefore(utcPoint(2026, 12, 13, 0, 0, 0));
+
+    const auto sessions = storage.loadSessions();
+    ASSERT_EQ(sessions.size(), 2u);
+    EXPECT_EQ(sessions[0], keptSleep);
+    EXPECT_EQ(sessions[1], keptResume);
+    EXPECT_FALSE(std::filesystem::exists(dir_ / "sessions.jsonl.tmp"));
+}
+
+TEST_F(JsonlStorageTest, PruneBeforeIsNoopWhenNothingIsOld) {
+    JsonlStorage storage(dir_);
+
+    const Session boot{utcPoint(2026, 12, 19, 8, 0, 0), SessionEvent::Boot};
+    storage.appendSession(boot);
+    const ActivityInterval interval{utcPoint(2026, 12, 19, 9, 0, 0),
+                                    utcPoint(2026, 12, 19, 9, 30, 0),
+                                    ProcessInfo{1, "a.exe", "A"}};
+    storage.appendActivityInterval(interval);
+    const std::string before = readWholeFile(dir_ / "sessions.jsonl");
+
+    storage.pruneBefore(utcPoint(2026, 12, 13, 0, 0, 0));
+
+    EXPECT_EQ(readWholeFile(dir_ / "sessions.jsonl"), before);
+    EXPECT_TRUE(std::filesystem::exists(dir_ / "activity-2026-12-19.jsonl"));
+}
+
 } // namespace

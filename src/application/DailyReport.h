@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <vector>
@@ -64,9 +65,11 @@ std::string formatDailyReport(
     const std::function<std::string(std::chrono::system_clock::time_point)>& formatClock);
 
 /// Renders a compact report with only the per-hour statistics (date header plus
-/// the "По часам:" section, top-3 apps per hour). Used for Telegram delivery.
+/// the "По часам:" section, up to `topApps` applications per hour). Used for
+/// Telegram delivery.
 std::string formatHourlyReport(
     const DailyReport& report,
-    const std::function<std::string(std::chrono::system_clock::time_point)>& formatClock);
+    const std::function<std::string(std::chrono::system_clock::time_point)>& formatClock,
+    std::size_t topApps = 3);
 
 } // namespace childmonitor::application

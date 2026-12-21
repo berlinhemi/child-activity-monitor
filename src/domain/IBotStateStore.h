@@ -1,20 +1,22 @@
 #pragma once
 
-#include <chrono>
 #include <optional>
+
+#include "ScheduledReportMark.h"
 
 namespace childmonitor::domain {
 
-/// Remembers the local date of the last scheduled report that was delivered.
+/// Remembers the last scheduled report that was delivered.
 class IBotStateStore {
 public:
     virtual ~IBotStateStore() = default;
 
-    /// Local date of the last sent scheduled report, or std::nullopt if unknown.
-    virtual std::optional<std::chrono::year_month_day> lastScheduledReportDate() const = 0;
+    /// Mark of the last sent scheduled report, or std::nullopt if unknown.
+    virtual std::optional<ScheduledReportMark> lastScheduledReport() const = 0;
 
-    /// Persists the local date of the last sent scheduled report.
-    virtual void setLastScheduledReportDate(std::chrono::year_month_day date) = 0;
+    /// Persists the mark of the last sent scheduled report.
+    virtual void setLastScheduledReport(const ScheduledReportMark& mark) = 0;
 };
 
 } // namespace childmonitor::domain
+

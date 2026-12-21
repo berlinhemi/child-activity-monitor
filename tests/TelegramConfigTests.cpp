@@ -19,7 +19,7 @@ TEST(TelegramConfigTest, ParsesScalarChatIdAndTime) {
     ASSERT_TRUE(config.has_value());
     EXPECT_EQ(config->token, "123:abc");
     EXPECT_EQ(config->allowedChatIds, (std::vector<std::string>{"178380679"}));
-    EXPECT_EQ(config->dailyReportTime, std::chrono::hours{18});
+    EXPECT_EQ(config->reportTimes, (std::vector<std::chrono::seconds>{std::chrono::hours{18}}));
 }
 
 TEST(TelegramConfigTest, ParsesArrayOfMixedChatIds) {
@@ -27,13 +27,32 @@ TEST(TelegramConfigTest, ParsesArrayOfMixedChatIds) {
         R"({"token":"t","allowedChatIds":[1,"-100123","42"],"dailyReportTime":"00:05"})");
     ASSERT_TRUE(config.has_value());
     EXPECT_EQ(config->allowedChatIds, (std::vector<std::string>{"1", "-100123", "42"}));
-    EXPECT_EQ(config->dailyReportTime, std::chrono::seconds{300});
+    EXPECT_EQ(config->reportTimes, (std::vector<std::chrono::seconds>{std::chrono::seconds{300}}));
 }
 
 TEST(TelegramConfigTest, DefaultsDailyReportTimeWhenMissing) {
     const auto config = parseTelegramConfig(R"({"token":"t","allowedChatIds":[1]})");
     ASSERT_TRUE(config.has_value());
-    EXPECT_EQ(config->dailyReportTime, std::chrono::hours{21});
+    EXPECT_EQ(config->reportTimes, (std::vector<std::chrono::seconds>{std::chrono::hours{21}}));
+    EXPECT_EQ(config->topAppsPerHour, 3u);
+}
+
+TEST(TelegramConfigTest, ParsesScheduleTimesSortedAndUnique) {
+    const auto config = parseTelegramConfig(
+        R"({"token":"t","allowedChatIds":[1],"schedule":{"times":["21:00","09:00","21:00"],"topAppsPerHour":5}})");
+    ASSERT_TRUE(config.has_value());
+    EXPECT_EQ(config->reportTimes,
+              (std::vector<std::chrono::seconds>{std::chrono::hours{9}, std::chrono::hours{21}}));
+    EXPECT_EQ(config->topAppsPerHour, 5u);
+}
+
+TEST(TelegramConfigTest, ScheduleTakesPrecedenceOverLegacyDailyTime) {
+    const auto config = parseTelegramConfig(
+        R"({"token":"t","allowedChatIds":[1],"dailyReportTime":"18:00","schedule":{"times":["07:30"]}})");
+    ASSERT_TRUE(config.has_value());
+    EXPECT_EQ(config->reportTimes,
+              (std::vector<std::chrono::seconds>{std::chrono::hours{7} + std::chrono::minutes{30}}));
+    EXPECT_EQ(config->topAppsPerHour, 3u);
 }
 
 TEST(TelegramConfigTest, RejectsInvalidConfigs) {
@@ -53,6 +72,30 @@ TEST(TelegramConfigTest, RejectsInvalidConfigs) {
     EXPECT_FALSE(
         parseTelegramConfig(R"({"token":"t","allowedChatIds":[1],"dailyReportTime":18})")
             .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":"09:00"})")
+                     .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":{"times":[]}})")
+                     .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":{"times":["9:00"]}})")
+                     .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":{"times":["25:00"]}})")
+                     .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":{"times":[9]}})")
+                     .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":{"topAppsPerHour":0}})")
+                     .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":{"topAppsPerHour":11}})")
+                     .has_value());
+    EXPECT_FALSE(parseTelegramConfig(
+                     R"({"token":"t","allowedChatIds":[1],"schedule":{"topAppsPerHour":"3"}})")
+                     .has_value());
 }
 
 TEST(TelegramConfigTest, LoadsFromFileAndMissingFileReturnsNullopt) {

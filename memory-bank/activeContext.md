@@ -1,18 +1,31 @@
 # Active Context
 
 ## Текущий фокус
-- Этап 6 завершён: Telegram-бот через WinHTTP (`ITelegramApi`/`WinHttpTelegramApi`, `BotService`,
+- Этап 7 завершён (реализован, идёт проверка сборки/тестов):
+  - **настраиваемое расписание** в `telegram.json`: `schedule.times` — массив локальных
+    `HH:MM` (несколько отправок в день, сортировка/дедуп; legacy `dailyReportTime`
+    поддерживается, по умолчанию `["21:00"]`), `schedule.topAppsPerHour` (1..10, дефолт 3);
+  - `ReportScheduler` переписан на `ReportSchedule`/`DueReport` (слоты дня + догон вчерашнего,
+    «самый свежий слот ≤ now, который позже последней отправки»); состояние — `ScheduledReportMark
+    {reportDate, slotTime}` в `bot-state.json` (`{"lastScheduledReport":{...}}`, старый формат
+    `lastScheduledReportDate` читается как «отправлено в конце дня»); `IBotStateStore` обновлён;
+  - **ретеншн 7 дней**: `IStorageRetention::pruneBefore(cutoffUtc)` реализован в `JsonlStorage`
+    (удаление `activity-*.jsonl` старше UTC-даты cutoff, атомарная перезапись `sessions.jsonl`
+    через temp + `MoveFileEx`); `MonitorService` вызывает prune на первом `tick` и раз в UTC-день,
+    cutoff = начало UTC-дня `today − 6` (7 дней включая сегодня), передаёт тот же cutoff в
+    `SessionSynchronizer::synchronize(cutoff)`, чтобы старые события журнала Windows не
+    импортировались заново;
+  - `formatHourlyReport`/`appendHourlySection` принимают `topApps` (дефолт 3);
+  - `pollTimeoutSeconds`/`pollPauseSeconds` остались захардкоженными (5 с / 1 с), `monitor.json`
+    не вводился (`MonitorConfig` — compile-time);
+  - проверка: сборка Debug/Release без предупреждений/ошибок; тесты 108/108 в Debug и
+    Release (`ctest`); smoke `--help`/`--report` — ок.
+- Предыдущие этапы: Telegram-бот через WinHTTP (`ITelegramApi`/`WinHttpTelegramApi`, `BotService`,
   `BotCommandParser`, `ReportScheduler`, `MessageSplitter`, `TelegramConfig`, `JsonBotStateStore`,
-  `ILocalTime`/`LocalTimeAdapter`); команды `/report [дата]`, `/help`, ежедневный отчёт по
-  расписанию с досылкой пропущенного; отчёты в Telegram — только почасовая статистика
-  (`formatHourlyReport`, «ЧЧ-ЧЧ  app — время; …»); 84 теста проходят в Debug и Release;
-  live-проверка пройдена (с VPN): тестовое сообщение и плановый отчёт доставлены в чат.
-- Этап 6.2: релей через Cloudflare Worker (Telegram без VPN) — `relay { url, secret }` в
-  `telegram.json`, `WinHttpTelegramApi` шлёт `POST <url>/telegram/<method>` с `X-Relay-Secret`,
-  токен бота в секретах воркера; `relay/telegram-relay.worker.js` в репо; 89 тестов;
-  live при выключенном VPN: `--telegram-test` и плановый отчёт (в оба чата) доставлены.
+  `ILocalTime`/`LocalTimeAdapter`); команды `/report [дата]`, `/help`, отчёты в Telegram — только
+  почасовая статистика (`formatHourlyReport`); релей через Cloudflare Worker (`relay {url, secret}`).
 - Следующие шаги — durability открытого интервала (checkpoint/скрытое окно на shutdown),
-  ретеншн/компакция JSONL, при желании — расширение отчёта (периоды включения, диапазон дат).
+  расширение отчёта (периоды включения, диапазон дат) — по желанию.
 
 ## Недавние изменения
 - Telegram-бот (транспорт WinHTTP + nlohmann/json, tgbot-cpp отклонён — нет Boost/libcurl/OpenSSL):

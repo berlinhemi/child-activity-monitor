@@ -94,4 +94,26 @@ TEST_F(MonitorServiceTest, RunDoesNothingWhenStopIsAlreadySet) {
     service_.run(stop);
 }
 
+TEST_F(MonitorServiceTest, TickPrunesRetentionOncePerDayAndFiltersSessions) {
+    config_.sessionSyncInterval = std::chrono::hours{1};
+    NiceMock<MockStorageRetention> retention;
+    MonitorService service(process_, input_, provider_, storage_, config_, clock_,
+                           MonitorService::Sleeper{}, &retention, std::chrono::days{7});
+
+    const Session oldSession{utcTime(2026, 12, 12, 23, 0), SessionEvent::Boot};
+    const Session freshSession{utcTime(2026, 12, 13, 0, 0), SessionEvent::Sleep};
+    const auto expectedCutoff = utcTime(2026, 12, 13, 0, 0);
+
+    EXPECT_CALL(retention, pruneBefore(expectedCutoff)).Times(1);
+    EXPECT_CALL(provider_, sessions()).Times(1)
+        .WillRepeatedly(Return(std::vector<Session>{oldSession, freshSession}));
+    EXPECT_CALL(storage_, loadSessions()).WillOnce(Return(std::vector<Session>{}));
+    EXPECT_CALL(storage_, appendSession(freshSession)).Times(1);
+
+    now_ = utcAt(10, 0);
+    service.tick(); // first tick: prune + sync sessions
+    now_ = utcAt(10, 0, 5);
+    service.tick(); // same UTC day, sync interval not elapsed: nothing
+}
+
 } // namespace

@@ -1,5 +1,7 @@
 #include "JsonlStorage.h"
 
+#include <windows.h>
+
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -124,6 +126,42 @@ std::string formatDate(std::chrono::year_month_day date) {
 std::chrono::year_month_day utcDate(std::chrono::system_clock::time_point timePoint) {
     const auto day = std::chrono::floor<std::chrono::days>(timePoint);
     return std::chrono::year_month_day{day};
+}
+
+// Parses "activity-YYYY-MM-DD.jsonl"; returns std::nullopt for other names.
+std::optional<std::chrono::year_month_day> parseActivityFileName(const std::string& name) {
+    constexpr std::string_view kPrefix = "activity-";
+    constexpr std::string_view kSuffix = ".jsonl";
+    constexpr std::size_t kDateLength = 10;
+    if (name.size() != kPrefix.size() + kDateLength + kSuffix.size() ||
+        name.compare(0, kPrefix.size(), kPrefix) != 0 ||
+        name.compare(name.size() - kSuffix.size(), kSuffix.size(), kSuffix) != 0) {
+        return std::nullopt;
+    }
+    const std::string_view dateText(name.data() + kPrefix.size(), kDateLength);
+    if (dateText[4] != '-' || dateText[7] != '-') {
+        return std::nullopt;
+    }
+    int parts[3] = {0, 0, 0};
+    const std::size_t starts[3] = {0, 5, 8};
+    const std::size_t counts[3] = {4, 2, 2};
+    for (std::size_t i = 0; i < 3; ++i) {
+        for (std::size_t j = 0; j < counts[i]; ++j) {
+            const char ch = dateText[starts[i] + j];
+            if (ch < '0' || ch > '9') {
+                return std::nullopt;
+            }
+            parts[i] = parts[i] * 10 + (ch - '0');
+        }
+    }
+    const std::chrono::year_month_day date{
+        std::chrono::year{parts[0]} /
+        std::chrono::month{static_cast<unsigned>(parts[1])} /
+        std::chrono::day{static_cast<unsigned>(parts[2])}};
+    if (!date.ok()) {
+        return std::nullopt;
+    }
+    return date;
 }
 
 const char* sessionEventToString(domain::SessionEvent event) {
@@ -284,6 +322,68 @@ void JsonlStorage::appendSession(const domain::Session& session) {
 
 std::vector<domain::Session> JsonlStorage::loadSessions() const {
     return readLines<domain::Session>(dataDir_ / "sessions.jsonl", sessionFromJson);
+}
+
+void JsonlStorage::pruneBefore(std::chrono::system_clock::time_point cutoffUtc) {
+    if (dataDir_.empty()) {
+        return;
+    }
+    const std::chrono::year_month_day cutoffDate = utcDate(cutoffUtc);
+
+    std::error_code dirError;
+    for (const auto& entry : std::filesystem::directory_iterator(dataDir_, dirError)) {
+        if (dirError) {
+            break;
+        }
+        std::error_code entryError;
+        if (!entry.is_regular_file(entryError) || entryError) {
+            continue;
+        }
+        const auto fileDate = parseActivityFileName(entry.path().filename().string());
+        if (fileDate && *fileDate < cutoffDate) {
+            std::error_code removeError;
+            std::filesystem::remove(entry.path(), removeError);
+        }
+    }
+
+    const std::filesystem::path sessionsFile = dataDir_ / "sessions.jsonl";
+    const std::vector<domain::Session> sessions =
+        readLines<domain::Session>(sessionsFile, sessionFromJson);
+    if (sessions.empty()) {
+        return;
+    }
+    std::vector<domain::Session> kept;
+    kept.reserve(sessions.size());
+    for (const auto& session : sessions) {
+        if (session.timestamp >= cutoffUtc) {
+            kept.push_back(session);
+        }
+    }
+    if (kept.size() == sessions.size()) {
+        return;
+    }
+
+    // Full rewrite of sessions.jsonl: temp file + atomic replace.
+    std::filesystem::path temp = sessionsFile;
+    temp += L".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return;
+        }
+        for (const auto& session : kept) {
+            out << sessionToJson(session).dump(-1, ' ', false, json::error_handler_t::replace)
+                << '\n';
+        }
+        out.flush();
+        if (!out.good()) {
+            return;
+        }
+    }
+    if (::MoveFileExW(temp.c_str(), sessionsFile.c_str(), MOVEFILE_REPLACE_EXISTING) == FALSE) {
+        std::error_code removeError;
+        std::filesystem::remove(temp, removeError);
+    }
 }
 
 } // namespace childmonitor::infrastructure

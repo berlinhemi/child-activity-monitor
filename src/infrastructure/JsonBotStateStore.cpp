@@ -53,11 +53,44 @@ std::optional<std::chrono::year_month_day> parseDate(const std::string& text) {
     return date;
 }
 
+std::string formatSlotTime(std::chrono::seconds slotTime) {
+    const auto total = slotTime.count();
+    const long long clamped = total < 0 ? 0 : total;
+    const long long hours = clamped / 3600;
+    const long long minutes = (clamped % 3600) / 60;
+    char buffer[8];
+    const int written = std::snprintf(buffer, sizeof(buffer), "%02lld:%02lld", hours, minutes);
+    if (written <= 0 || written >= static_cast<int>(sizeof(buffer))) {
+        return {};
+    }
+    return std::string(buffer, static_cast<std::size_t>(written));
+}
+
+std::optional<std::chrono::seconds> parseSlotTime(const std::string& text) {
+    if (text.size() != 5 || text[2] != ':') {
+        return std::nullopt;
+    }
+    for (const std::size_t index : {0u, 1u, 3u, 4u}) {
+        if (text[index] < '0' || text[index] > '9') {
+            return std::nullopt;
+        }
+    }
+    const int hours = (text[0] - '0') * 10 + (text[1] - '0');
+    const int minutes = (text[3] - '0') * 10 + (text[4] - '0');
+    if (hours > 23 || minutes > 59) {
+        return std::nullopt;
+    }
+    return std::chrono::hours{hours} + std::chrono::minutes{minutes};
+}
+
+// A legacy state file only stored the date: treat the whole day as sent.
+constexpr std::chrono::seconds kEndOfDaySlot{23 * 3600 + 59 * 60 + 59};
+
 } // namespace
 
 JsonBotStateStore::JsonBotStateStore(std::filesystem::path file) : file_(std::move(file)) {}
 
-std::optional<std::chrono::year_month_day> JsonBotStateStore::lastScheduledReportDate() const {
+std::optional<domain::ScheduledReportMark> JsonBotStateStore::lastScheduledReport() const {
     std::ifstream in(file_, std::ios::binary);
     if (!in) {
         return std::nullopt;
@@ -67,17 +100,34 @@ std::optional<std::chrono::year_month_day> JsonBotStateStore::lastScheduledRepor
     if (parsed.is_discarded() || !parsed.is_object()) {
         return std::nullopt;
     }
-    const auto it = parsed.find("lastScheduledReportDate");
-    if (it == parsed.end() || !it->is_string()) {
-        return std::nullopt;
+    const auto markIt = parsed.find("lastScheduledReport");
+    if (markIt != parsed.end() && markIt->is_object()) {
+        const auto dateIt = markIt->find("reportDate");
+        const auto slotIt = markIt->find("slotTime");
+        if (dateIt != markIt->end() && dateIt->is_string() && slotIt != markIt->end() &&
+            slotIt->is_string()) {
+            const auto date = parseDate(dateIt->get<std::string>());
+            const auto slot = parseSlotTime(slotIt->get<std::string>());
+            if (date && slot) {
+                return domain::ScheduledReportMark{*date, *slot};
+            }
+        }
     }
-    return parseDate(it->get<std::string>());
+    const auto legacyIt = parsed.find("lastScheduledReportDate");
+    if (legacyIt != parsed.end() && legacyIt->is_string()) {
+        if (const auto date = parseDate(legacyIt->get<std::string>())) {
+            return domain::ScheduledReportMark{*date, kEndOfDaySlot};
+        }
+    }
+    return std::nullopt;
 }
 
-void JsonBotStateStore::setLastScheduledReportDate(std::chrono::year_month_day date) {
+void JsonBotStateStore::setLastScheduledReport(const domain::ScheduledReportMark& mark) {
     const std::string text =
-        json{{"lastScheduledReportDate", formatDate(date)}}.dump(-1, ' ', false,
-                                                                 json::error_handler_t::replace);
+        json{{"lastScheduledReport",
+              {{"reportDate", formatDate(mark.reportDate)},
+               {"slotTime", formatSlotTime(mark.slotTime)}}}}
+            .dump(-1, ' ', false, json::error_handler_t::replace);
 
     std::error_code error;
     if (!file_.parent_path().empty()) {

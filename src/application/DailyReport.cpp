@@ -80,9 +80,10 @@ std::chrono::seconds totalOnTime(const std::vector<domain::Session>& sortedSessi
     return std::chrono::duration_cast<std::chrono::seconds>(total);
 }
 
-/// Appends the "По часам:" section: `ЧЧ-ЧЧ  app — time; app — time` (top-3 apps).
+/// Appends the "По часам:" section: `ЧЧ-ЧЧ  app — time; app — time` (top apps).
 void appendHourlySection(std::string& text, const DailyReport& report,
-                         const std::function<std::string(TimePoint)>& formatClock) {
+                         const std::function<std::string(TimePoint)>& formatClock,
+                         std::size_t topApps) {
     text += "По часам:\n";
     if (report.hours.empty()) {
         text += "  (нет активности)\n";
@@ -92,7 +93,7 @@ void appendHourlySection(std::string& text, const DailyReport& report,
         const std::string from = formatClock(hour.hourStartUtc).substr(0, 2);
         const std::string to = formatClock(hour.hourEndUtc).substr(0, 2);
         text += "  " + from + "-" + to;
-        const std::size_t shown = std::min<std::size_t>(3, hour.activity.processes.size());
+        const std::size_t shown = std::min<std::size_t>(topApps, hour.activity.processes.size());
         for (std::size_t i = 0; i < shown; ++i) {
             const auto& usage = hour.activity.processes[i];
             text += (i == 0 ? "  " : "; ");
@@ -204,7 +205,7 @@ std::string formatDailyReport(
         }
     }
     if (!report.hours.empty()) {
-        appendHourlySection(text, report, formatClock);
+        appendHourlySection(text, report, formatClock, 3);
     }
     text += "Сессии:\n";
     if (report.sessions.empty()) {
@@ -219,9 +220,10 @@ std::string formatDailyReport(
 }
 
 std::string formatHourlyReport(const DailyReport& report,
-                               const std::function<std::string(TimePoint)>& formatClock) {
+                               const std::function<std::string(TimePoint)>& formatClock,
+                               std::size_t topApps) {
     std::string text = "Отчёт за " + formatDate(report.date) + "\n";
-    appendHourlySection(text, report, formatClock);
+    appendHourlySection(text, report, formatClock, topApps);
     return text;
 }
 

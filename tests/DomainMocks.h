@@ -11,6 +11,7 @@
 #include "IProcessMonitor.h"
 #include "ISessionProvider.h"
 #include "IStorage.h"
+#include "IStorageRetention.h"
 #include "ITelegramApi.h"
 
 namespace childmonitor::testing {
@@ -48,9 +49,14 @@ public:
 
 class MockBotStateStore : public domain::IBotStateStore {
 public:
-    MOCK_METHOD(std::optional<std::chrono::year_month_day>, lastScheduledReportDate, (),
+    MOCK_METHOD(std::optional<domain::ScheduledReportMark>, lastScheduledReport, (),
                 (const, override));
-    MOCK_METHOD(void, setLastScheduledReportDate, (std::chrono::year_month_day), (override));
+    MOCK_METHOD(void, setLastScheduledReport, (const domain::ScheduledReportMark&), (override));
+};
+
+class MockStorageRetention : public domain::IStorageRetention {
+public:
+    MOCK_METHOD(void, pruneBefore, (std::chrono::system_clock::time_point), (override));
 };
 
 } // namespace childmonitor::testing

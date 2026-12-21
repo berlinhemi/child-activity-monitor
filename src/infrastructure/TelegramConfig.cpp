@@ -1,5 +1,6 @@
 #include "TelegramConfig.h"
 
+#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iterator>
@@ -177,8 +178,49 @@ std::optional<TelegramConfig> parseTelegramConfig(const std::string& jsonText) {
         if (!time) {
             return std::nullopt;
         }
-        config.dailyReportTime = *time;
+        config.reportTimes = {*time};
     }
+
+    const auto scheduleIt = parsed.find("schedule");
+    if (scheduleIt != parsed.end()) {
+        if (!scheduleIt->is_object()) {
+            return std::nullopt;
+        }
+        const auto timesIt = scheduleIt->find("times");
+        if (timesIt != scheduleIt->end()) {
+            if (!timesIt->is_array() || timesIt->empty()) {
+                return std::nullopt;
+            }
+            std::vector<std::chrono::seconds> times;
+            times.reserve(timesIt->size());
+            for (const auto& item : *timesIt) {
+                if (!item.is_string()) {
+                    return std::nullopt;
+                }
+                const auto time = parseTimeOfDay(item.get<std::string>());
+                if (!time) {
+                    return std::nullopt;
+                }
+                times.push_back(*time);
+            }
+            config.reportTimes = std::move(times);
+        }
+        const auto topIt = scheduleIt->find("topAppsPerHour");
+        if (topIt != scheduleIt->end()) {
+            if (!topIt->is_number_integer()) {
+                return std::nullopt;
+            }
+            const long long value = topIt->get<long long>();
+            if (value < 1 || value > 10) {
+                return std::nullopt;
+            }
+            config.topAppsPerHour = static_cast<std::size_t>(value);
+        }
+    }
+
+    std::sort(config.reportTimes.begin(), config.reportTimes.end());
+    config.reportTimes.erase(std::unique(config.reportTimes.begin(), config.reportTimes.end()),
+                             config.reportTimes.end());
     return config;
 }
 

@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <vector>
@@ -15,7 +16,7 @@
 
 namespace childmonitor::application {
 
-/// Handles incoming bot commands and the scheduled daily report delivery.
+/// Handles incoming bot commands and the scheduled report delivery.
 /// Chat ids not present in `allowedChatIds` are ignored completely.
 class BotService final {
 public:
@@ -23,12 +24,14 @@ public:
     using Clock = std::function<TimePoint()>;
     using Sleeper = std::function<void(std::chrono::seconds)>;
 
-    /// `dailyReportTime` is the local time of day (seconds since midnight).
+    /// `schedule` holds local times of day (seconds since midnight) of scheduled
+    /// reports; `topAppsPerHour` limits applications shown per hour.
     /// Empty `clock` / `sleeper` fall back to system_clock::now / sleep_for.
     BotService(domain::ITelegramApi& api, domain::IStorage& storage,
                domain::IBotStateStore& stateStore, const domain::ILocalTime& localTime,
-               std::vector<std::string> allowedChatIds, std::chrono::seconds dailyReportTime,
-               Clock clock = {}, Sleeper sleeper = {}, int pollTimeoutSeconds = 5,
+               std::vector<std::string> allowedChatIds, ReportSchedule schedule,
+               std::size_t topAppsPerHour = 3, Clock clock = {}, Sleeper sleeper = {},
+               int pollTimeoutSeconds = 5,
                std::chrono::seconds pollPause = std::chrono::seconds{1});
 
     /// One cycle: polls updates, answers commands, then sends the scheduled report if due.
@@ -48,6 +51,7 @@ private:
     domain::IBotStateStore& stateStore_;
     const domain::ILocalTime& localTime_;
     std::vector<std::string> allowedChatIds_;
+    std::size_t topAppsPerHour_;
     ReportScheduler scheduler_;
     Clock clock_;
     Sleeper sleeper_;
@@ -57,3 +61,4 @@ private:
 };
 
 } // namespace childmonitor::application
+

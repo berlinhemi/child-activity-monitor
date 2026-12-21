@@ -11,14 +11,16 @@
 #include "IProcessMonitor.h"
 #include "ISessionProvider.h"
 #include "IStorage.h"
+#include "IStorageRetention.h"
 #include "MonitorConfig.h"
 #include "SessionSynchronizer.h"
 
 namespace childmonitor::application {
 
 /// Drives the monitoring loop: samples the monitors every sampleInterval,
-/// syncs session events every sessionSyncInterval and flushes the open
-/// interval when the loop stops.
+/// syncs session events every sessionSyncInterval, prunes data older than
+/// `retentionDays` once per day (when retention is provided) and flushes the
+/// open interval when the loop stops.
 class MonitorService final {
 public:
     using TimePoint = std::chrono::system_clock::time_point;
@@ -27,15 +29,21 @@ public:
 
     /// Empty `clock` / `sleeper` fall back to system_clock::now and
     /// std::this_thread::sleep_for; tests inject fakes to avoid real waiting.
+    /// With a non-null `retention`, data older than `retentionDays` UTC days
+    /// (counting today) is pruned on the first tick and once per UTC day;
+    /// provider session events older than the same cutoff are not synced.
     MonitorService(domain::IProcessMonitor& processMonitor,
                    domain::IInputMonitor& inputMonitor,
                    domain::ISessionProvider& sessionProvider,
                    domain::IStorage& storage,
                    MonitorConfig config = {},
                    Clock clock = {},
-                   Sleeper sleeper = {});
+                   Sleeper sleeper = {},
+                   domain::IStorageRetention* retention = nullptr,
+                   std::chrono::days retentionDays = std::chrono::days{7});
 
-    /// One iteration: syncs sessions when due and samples the monitors.
+    /// One iteration: prunes old data when due, syncs sessions when due and
+    /// samples the monitors.
     void tick();
 
     /// Runs tick() every config.sampleInterval until `stop` becomes true,
@@ -51,7 +59,10 @@ private:
     SessionSynchronizer synchronizer_;
     Clock clock_;
     Sleeper sleeper_;
+    domain::IStorageRetention* retention_;
+    std::chrono::days retentionDays_;
     std::optional<TimePoint> lastSessionSync_;
+    std::optional<std::chrono::year_month_day> lastRetentionDate_;
 };
 
 } // namespace childmonitor::application

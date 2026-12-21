@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -36,14 +37,20 @@ struct TelegramConfig {
     /// Bot token for direct api.telegram.org access; may be empty when `relay` is set.
     std::string token;
     std::vector<std::string> allowedChatIds;
-    /// Local time of day (seconds since midnight) for the daily report.
-    std::chrono::seconds dailyReportTime{std::chrono::hours{21}};
+    /// Local times of day (seconds since midnight) of scheduled reports; sorted,
+    /// unique, never empty. Defaults to [21:00] when neither `schedule.times`
+    /// nor the legacy `dailyReportTime` is present.
+    std::vector<std::chrono::seconds> reportTimes{std::chrono::hours{21}};
+    /// How many top applications per hour are shown in the Telegram report (1..10).
+    std::size_t topAppsPerHour = 3;
     /// When set, all Bot API requests go through this relay instead of api.telegram.org.
     std::optional<TelegramRelay> relay;
 };
 
 /// Parses config from JSON text; `allowedChatIds` may be an array or a single
 /// number/string; either `token` or `relay` (or both) must be present.
+/// Optional `schedule` object: `times` (array of "HH:MM", takes precedence over
+/// the legacy `dailyReportTime`) and `topAppsPerHour` (1..10).
 /// Returns std::nullopt when the text is not valid config.
 std::optional<TelegramConfig> parseTelegramConfig(const std::string& jsonText);
 
@@ -51,3 +58,4 @@ std::optional<TelegramConfig> parseTelegramConfig(const std::string& jsonText);
 std::optional<TelegramConfig> loadTelegramConfig(const std::filesystem::path& file);
 
 } // namespace childmonitor::infrastructure
+

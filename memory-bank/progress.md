@@ -1,6 +1,28 @@
 # Progress
 
 ## Что работает
+- Этап 7 (настраиваемое расписание отправки + ретеншн 7 дней):
+  - `telegram.json`: блок `schedule { times: ["HH:MM", ...], topAppsPerHour }` — несколько
+    отправок в день (сортировка/дедуп), `topAppsPerHour` 1..10 (дефолт 3); legacy
+    `dailyReportTime` поддерживается (= `times` из одного времени), по умолчанию `["21:00"]`;
+    `pollTimeoutSeconds`/`pollPauseSeconds` остались хардкодом;
+  - `ReportSchedule`/`DueReport`/`ReportScheduler` (слоты сегодня/вчера, «самый свежий слот ≤ now
+    позже последней отправки», догон пропущенного вечернего слота утром до первого слота дня);
+  - `domain::ScheduledReportMark {reportDate, slotTime}`; `IBotStateStore::lastScheduledReport/
+    setLastScheduledReport`; `JsonBotStateStore` пишет `{"lastScheduledReport":{...}}`, читает
+    старый `{"lastScheduledReportDate":"YYYY-MM-DD"}` как «отправлено в конце дня»;
+  - `formatHourlyReport`/`appendHourlySection` с параметром `topApps` (дефолт 3);
+  - ретеншн: `domain::IStorageRetention::pruneBefore(cutoffUtc)`; `JsonlStorage` удаляет
+    `activity-YYYY-MM-DD.jsonl` старше UTC-даты cutoff и атомарно переписывает `sessions.jsonl`
+    (temp + `MoveFileEx`, события `timestamp >= cutoffUtc`); `MonitorService` (опциональный
+    `IStorageRetention*`, дефолт 7 дней) вызывает prune на первом `tick` и раз в UTC-день,
+    cutoff = начало UTC-дня `today − 6`; `SessionSynchronizer::synchronize(cutoff)` не импортирует
+    старые события журнала Windows; `main.cpp` передаёт `JsonlStorage` как `IStorageRetention`;
+  - тесты: новые `ReportSchedulerTests` (много времён, догон, дедуп, TZ), `BotServiceTests`
+    (+слоты, +topApps), `TelegramConfigTests` (+schedule/валидация), `SessionSynchronizerTests`
+    (+cutoff), `MonitorServiceTests` (+ретеншн), `JsonlStorageTests` (+prune), новая цель
+    `bot_state_tests` (`JsonBotStateStoreTests`), `DailyReportTests` (+topN); итого 108 тестов
+    (Debug/Release — 108/108 passed), сборка Debug/Release — ок.
 - Этап 1 (каркас + домен):
   - `CMakeLists.txt`: C++20, x64, Windows-only, цель `child-activity-monitor`, INTERFACE-цель `domain`;
   - исходники: `src/main.cpp` и `src/domain/*` (структуры `ProcessInfo.h`,
@@ -175,7 +197,8 @@
 - [x] Инфраструктура тестов: GoogleTest/gmock v1.18.0 (FetchContent), CTest; 89 тестов
   (`JsonlStorage`, `application`, `LocalTime`, `SingleInstance`, `TelegramConfig`, бот, релей).
 - [x] Тесты для `application/` (моки интерфейсов domain на gmock, `tests/DomainMocks.h`).
-- [ ] Ретеншн/компакция JSONL (атомарная перезапись temp+replace) — политика TBD.
+- [x] Ретеншн JSONL: хранение 7 дней (`IStorageRetention::pruneBefore`, атомарная перезапись
+  `sessions.jsonl`, фильтр старых событий при синхронизации).
 
 ## Известные проблемы / заметки
 - Windows-only проект: в Linux-окружении сборка и запуск невозможны.

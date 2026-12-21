@@ -77,4 +77,15 @@ TEST_F(SessionSynchronizerTest, SameTimestampWithDifferentEventKindIsNotADuplica
     EXPECT_EQ(synchronizer_.synchronize(), 1u);
 }
 
+TEST_F(SessionSynchronizerTest, CutoffSkipsOlderProviderEvents) {
+    const Session old{utcAt(8, 0), SessionEvent::Boot};
+    const Session fresh{utcAt(9, 0), SessionEvent::Sleep};
+
+    EXPECT_CALL(storage_, loadSessions()).WillOnce(Return(std::vector<Session>{}));
+    EXPECT_CALL(provider_, sessions()).WillOnce(Return(std::vector<Session>{old, fresh}));
+    EXPECT_CALL(storage_, appendSession(fresh)).Times(1);
+
+    EXPECT_EQ(synchronizer_.synchronize(utcAt(9, 0)), 1u);
+}
+
 } // namespace

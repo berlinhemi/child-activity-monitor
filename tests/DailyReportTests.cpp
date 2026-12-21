@@ -319,4 +319,29 @@ TEST(DailyReportFormatTest, RendersHourlyOnlyReportWithoutActivity) {
               "  (нет активности)\n");
 }
 
+TEST(DailyReportFormatTest, RendersConfigurableTopAppsPerHour) {
+    DailyReport report;
+    report.date = kLocalDate;
+    report.hours = {
+        {utcAt(9, 0), utcAt(10, 0),
+         ActivitySummary{std::chrono::minutes{60},
+                         {{"alpha.exe", std::chrono::minutes{30}},
+                          {"beta.exe", std::chrono::minutes{15}},
+                          {"gamma.exe", std::chrono::minutes{10}}}}},
+    };
+
+    const auto formatClock = [](std::chrono::system_clock::time_point tp) {
+        return tp == utcAt(9, 0) ? std::string{"09:00"} : std::string{"10:00"};
+    };
+
+    EXPECT_EQ(formatHourlyReport(report, formatClock, 2),
+              "Отчёт за 2026-12-19\n"
+              "По часам:\n"
+              "  09-10  alpha.exe — 30 мин; beta.exe — 15 мин\n");
+    EXPECT_EQ(formatHourlyReport(report, formatClock, 5),
+              "Отчёт за 2026-12-19\n"
+              "По часам:\n"
+              "  09-10  alpha.exe — 30 мин; beta.exe — 15 мин; gamma.exe — 10 мин\n");
+}
+
 } // namespace

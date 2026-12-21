@@ -15,15 +15,16 @@ constexpr std::size_t kMaxMessageLength = 4096;
 
 BotService::BotService(domain::ITelegramApi& api, domain::IStorage& storage,
                        domain::IBotStateStore& stateStore, const domain::ILocalTime& localTime,
-                       std::vector<std::string> allowedChatIds,
-                       std::chrono::seconds dailyReportTime, Clock clock, Sleeper sleeper,
+                       std::vector<std::string> allowedChatIds, ReportSchedule schedule,
+                       std::size_t topAppsPerHour, Clock clock, Sleeper sleeper,
                        int pollTimeoutSeconds, std::chrono::seconds pollPause)
     : api_(api),
       storage_(storage),
       stateStore_(stateStore),
       localTime_(localTime),
       allowedChatIds_(std::move(allowedChatIds)),
-      scheduler_(localTime, dailyReportTime, stateStore.lastScheduledReportDate()),
+      topAppsPerHour_(topAppsPerHour),
+      scheduler_(localTime, std::move(schedule), stateStore.lastScheduledReport()),
       clock_(clock ? std::move(clock) : Clock{[] { return std::chrono::system_clock::now(); }}),
       sleeper_(sleeper ? std::move(sleeper)
                        : Sleeper{[](std::chrono::seconds duration) {
@@ -59,9 +60,9 @@ std::string BotService::buildReportText(std::chrono::year_month_day localDate,
     }
     const DailyReport report =
         buildDailyReport(storage_, localDate, range.startUtc, range.endUtc, now, slots);
-    return formatHourlyReport(report, [this](TimePoint timePoint) {
-        return localTime_.formatClock(timePoint);
-    });
+    return formatHourlyReport(
+        report, [this](TimePoint timePoint) { return localTime_.formatClock(timePoint); },
+        topAppsPerHour_);
 }
 
 void BotService::handleUpdate(const domain::BotUpdate& update, TimePoint now) {
@@ -93,14 +94,15 @@ void BotService::tick() {
     }
 
     const TimePoint now = clock_();
-    if (const auto due = scheduler_.dueReportDate(now)) {
+    if (const auto due = scheduler_.dueReport(now)) {
         bool allSent = true;
         for (const auto& chatId : allowedChatIds_) {
-            allSent = sendChunks(chatId, buildReportText(*due, now)) && allSent;
+            allSent = sendChunks(chatId, buildReportText(due->reportDate, now)) && allSent;
         }
         if (allSent && !allowedChatIds_.empty()) {
-            scheduler_.markSent(*due);
-            stateStore_.setLastScheduledReportDate(*due);
+            const domain::ScheduledReportMark mark{due->reportDate, due->slotTime};
+            scheduler_.markSent(mark);
+            stateStore_.setLastScheduledReport(mark);
         }
     }
 }

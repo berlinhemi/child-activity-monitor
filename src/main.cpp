@@ -181,12 +181,18 @@ int runTelegramTest(const std::filesystem::path& dataDir) {
     return ok ? 0 : 1;
 }
 
-int runMonitor(childmonitor::domain::IStorage& storage, const std::filesystem::path& dataDir) {
+int runMonitor(childmonitor::infrastructure::JsonlStorage& storage,
+               const std::filesystem::path& dataDir) {
     using namespace childmonitor;
     infrastructure::WinProcessMonitor processMonitor;
     infrastructure::WinInputMonitor inputMonitor;
     infrastructure::WinSessionProvider sessionProvider;
-    application::MonitorService service(processMonitor, inputMonitor, sessionProvider, storage);
+    // JsonlStorage also implements IStorageRetention: data older than the
+    // retention window (7 UTC days counting today) is pruned by the service.
+    application::MonitorService service(processMonitor, inputMonitor, sessionProvider, storage,
+                                        application::MonitorConfig{},
+                                        application::MonitorService::Clock{},
+                                        application::MonitorService::Sleeper{}, &storage);
 
     // The bot runs only when telegram.json is present and valid; it polls in a
     // separate thread so the 5-second monitoring loop is never blocked by HTTPS.
@@ -200,9 +206,11 @@ int runMonitor(childmonitor::domain::IStorage& storage, const std::filesystem::p
         telegramApi = makeTelegramApi(*config);
         botMode = config->relay ? "enabled (relay)" : "enabled (direct)";
         botState = std::make_unique<infrastructure::JsonBotStateStore>(dataDir / "bot-state.json");
+        application::ReportSchedule schedule;
+        schedule.timesOfDay = config->reportTimes;
         botService = std::make_unique<application::BotService>(
-            *telegramApi, storage, *botState, localTime, config->allowedChatIds,
-            config->dailyReportTime);
+            *telegramApi, storage, *botState, localTime, config->allowedChatIds, schedule,
+            config->topAppsPerHour);
         botThread = std::thread([service_ = botService.get()] { service_->run(gStop); });
     }
 #ifdef _DEBUG
